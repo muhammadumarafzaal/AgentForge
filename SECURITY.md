@@ -27,7 +27,10 @@ Two tables have no row-level security, because they are read before the caller i
 - The refresh token rotates on every use and only its hash is stored. Presenting a token that was already
   replaced revokes the whole session.
 - Requests that change data need the `X-AgentForge-Client` header, which a cross-site form cannot send.
-- Login and registration are rate limited by address and by account.
+- A password reset link is signed, lasts 30 minutes and works once, because it is tied to the current password
+  hash. The answer to a reset request never reveals whether the account exists. Resetting ends every session.
+- People can see where they are signed in and end any session.
+- Login, registration and recovery are rate limited by address and by account.
 
 ## Secrets
 
@@ -36,6 +39,8 @@ Two tables have no row-level security, because they are read before the caller i
 - Log events, stored tool arguments and tool output pass through a redaction filter. Redaction works on
   known field names and key formats. It is a safety net and does not make it safe to paste secrets into
   prompts.
+- The encryption key can be rotated without entering provider keys again: see
+  [rotate_credentials.py](apps/api/scripts/rotate_credentials.py).
 - `scripts/bootstrap_env.py` generates every local secret. `.env` is never committed.
 
 ## Agents and tools
@@ -55,8 +60,8 @@ whose `host:port` is listed in `OLLAMA_ALLOWED_HOSTS`. Leave that setting empty 
 
 ## Known limitations
 
-- There is no password recovery and no email verification, because no email service is integrated.
+- Email addresses are not verified. Password recovery needs an SMTP server and is hidden without one.
 - There is no multi-factor authentication or single sign-on.
-- `CREDENTIAL_ENCRYPTION_KEY` cannot be rotated without entering provider keys again.
+- The Content-Security-Policy allows inline scripts, because prerendered pages cannot carry a nonce.
 - Prompt injection cannot be fully prevented. The controls above limit what a manipulated model can do;
   they do not stop it from giving a wrong answer.

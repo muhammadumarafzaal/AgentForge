@@ -22,15 +22,15 @@ Updated 2026-12-25.
 
 | Suite | Result | Date |
 | --- | --- | --- |
-| API (pytest) | 107 passed | 2026-12-25 |
-| Web units (Vitest) | 19 passed | 2026-12-25 |
+| API (pytest) | 118 passed | 2026-12-25 |
+| Web units (Vitest) | 20 passed | 2026-12-25 |
 | Browser (Playwright): register to run history | 1 passed | 2026-12-25 |
 
 ## Known gaps
 
 - **No real model provider has been called.** The adapters are tested against recorded wire formats only.
-- Invitations produce a link to share. Nothing is sent by email, and there is no password recovery, because
-  no email service is integrated.
+- Password recovery and invitation emails need an SMTP server (`SMTP_HOST`). Without one, recovery is hidden
+  and invitations produce a link to share. They were tested against a local test server only.
 - Each run is independent: agents do not remember earlier messages.
 
 ## Required credentials
