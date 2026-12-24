@@ -33,8 +33,6 @@ os.environ["OLLAMA_ALLOWED_HOSTS"] = "localhost:11434"
 os.environ["POSTGRES_DB"] = f"agentforge_test_{SLOT}_{WORKER}"
 REDIS_INDEX = 8 + SLOT * 8 + WORKER_INDEX
 os.environ["REDIS_URL"] = os.environ["REDIS_URL"].rsplit("/", 1)[0] + f"/{REDIS_INDEX}"
-    os.environ["REDIS_URL"].rsplit("/", 1)[0] + f"/{8 + SLOT * 8 + WORKER_INDEX}"
-)
 
 import httpx  # noqa: E402
 from argon2 import PasswordHasher  # noqa: E402
