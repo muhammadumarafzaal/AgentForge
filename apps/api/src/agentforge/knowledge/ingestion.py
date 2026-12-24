@@ -22,8 +22,8 @@ from agentforge.models import Document, DocumentChunk, DocumentStatus, Knowledge
 
 log = structlog.get_logger()
 
-# Searches compare the question with every passage, which stays fast up to about this size.
-MAX_CHUNKS_PER_BASE = 50_000
+# A search compares the question with every passage, at roughly 0.1 ms each.
+MAX_CHUNKS_PER_BASE = 20_000
 # Reading files is heavy on memory and CPU, so one worker reads only a few at a time.
 _PARSE_SLOTS = asyncio.Semaphore(2)
 

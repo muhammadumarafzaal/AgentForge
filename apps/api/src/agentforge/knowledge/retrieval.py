@@ -175,16 +175,10 @@ async def _search(
             func.ts_rank_cd(DocumentChunk.search, words),
         )
     )
-    # Knowledge bases share the table with different dimensions, and CASE checks them first.
     similarity: ColumnElement[float | None] = (
         cast(null(), Float)
         if vector is None
-        else case(
-            (
-                func.vector_dims(DocumentChunk.embedding) == len(vector),
-                1 - DocumentChunk.embedding.cosine_distance(vector),
-            )
-        )
+        else cast(1 - DocumentChunk.embedding.cosine_distance(vector), Float)
     )
     scored = (
         select(
@@ -193,9 +187,13 @@ async def _search(
             (null() if settings.mode == "vector" else text_score).label("text_score"),
         )
         .join(Document, Document.id == DocumentChunk.document_id)
+        .join(KnowledgeBase, KnowledgeBase.id == Document.knowledge_base_id)
         .where(
             DocumentChunk.knowledge_base_id == base.id,
             DocumentChunk.organization_id == identity.org_id,
+            # Ready documents always have the dimensions of their knowledge base. If those changed
+            # after the question was embedded, nothing is ready and nothing is compared.
+            KnowledgeBase.dimensions == base.dimensions,
             Document.status == DocumentStatus.READY,
             document_visible(identity.org_id, identity.user_id),
             Document.attributes.contains(settings.attributes),
