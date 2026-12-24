@@ -61,6 +61,8 @@ class OllamaProvider:
             "stream": True,
             "options": options,
         }
+        if request.output_schema:
+            body["format"] = request.output_schema
         if request.tools:
             body["tools"] = [
                 {

@@ -88,6 +88,9 @@ class GeminiProvider:
         generation: dict[str, Any] = {"maxOutputTokens": request.max_output_tokens}
         if request.temperature is not None:
             generation["temperature"] = request.temperature
+        if request.output_schema:
+            generation["responseMimeType"] = "application/json"
+            generation["responseJsonSchema"] = request.output_schema
         body: dict[str, Any] = {
             "contents": self._contents(request.messages),
             "generationConfig": generation,

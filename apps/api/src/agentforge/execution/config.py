@@ -1,10 +1,18 @@
 """The versioned agent configuration. Stored as JSON and validated on save and before execution."""
 
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 
+from agentforge.execution.output_schema import check_output_schema
 from agentforge.execution.tools import BUILTIN_TOOLS
 from agentforge.gateway.types import Effort
 
@@ -48,6 +56,7 @@ class AgentConfig(Strict):
     system_prompt: str = Field(default="", max_length=50_000)
     model: ModelSettings
     tools: list[str] = Field(default=[], max_length=50)
+    output_schema: Annotated[dict[str, Any], AfterValidator(check_output_schema)] | None = None
     limits: Limits = Limits()
     retry: RetryPolicy = RetryPolicy()
 

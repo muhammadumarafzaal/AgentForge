@@ -305,3 +305,32 @@ def test_cost_uses_cached_rate_and_unknown_price_is_not_zero():
     assert estimate_cost(price, usage) == Decimal("4.1")
     assert estimate_cost(Price(Decimal(4), Decimal(20)), usage) == Decimal(6)
     assert estimate_cost(None, usage) is None
+
+
+async def test_output_schema_reaches_each_provider_in_its_own_form():
+    schema = {"type": "object", "properties": {"n": {"type": "integer", "minimum": 1}}}
+    req = request(output_schema=schema, tools=[], effort="low")
+    sent = {}
+    for name, make in {
+        "openai": lambda t: OpenAIProvider("k", t),
+        "gemini": lambda t: GeminiProvider("k", t),
+        "ollama": lambda t: OllamaProvider("http://localhost:11434", t),
+    }.items():
+        recorder = Recorder("{}", status=400)
+        with pytest.raises(ProviderError):
+            await collect(make(recorder.transport), req)
+        sent[name] = recorder.body
+    recorder = Recorder("{}", status=400, lib=httpx2)
+    with pytest.raises(ProviderError):
+        client = httpx2.AsyncClient(transport=recorder.transport)
+        await collect(AnthropicProvider("k", client), req)
+
+    assert sent["openai"]["response_format"]["json_schema"]["schema"] == schema
+    assert sent["gemini"]["generationConfig"]["responseMimeType"] == "application/json"
+    assert sent["gemini"]["generationConfig"]["responseJsonSchema"] == schema
+    assert sent["ollama"]["format"] == schema
+    output = recorder.body["output_config"]
+    assert output["effort"] == "low"
+    # The API requires closed objects and does not accept numeric bounds.
+    assert output["format"]["schema"]["additionalProperties"] is False
+    assert "minimum" not in output["format"]["schema"]["properties"]["n"]

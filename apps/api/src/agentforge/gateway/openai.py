@@ -76,6 +76,12 @@ class OpenAIProvider:
         }
         if request.temperature is not None:
             body["temperature"] = request.temperature
+        if request.output_schema:
+            # Strict mode rejects many valid schemas, for example any with an optional property.
+            body["response_format"] = {
+                "type": "json_schema",
+                "json_schema": {"name": "answer", "schema": request.output_schema, "strict": False},
+            }
         if request.tools:
             body["tools"] = [
                 {

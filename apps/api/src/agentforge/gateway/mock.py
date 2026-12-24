@@ -24,7 +24,8 @@ class MockProvider:
     """Canned output for trying the platform without a provider key.
 
     Every reply says that no model was called. `/tool <name> <json>` makes it request a tool, which
-    exercises the full tool loop offline.
+    exercises the full tool loop offline. With an output schema the reply is the input itself, so
+    sending matching or broken JSON exercises validation.
     """
 
     kind = ProviderKind.MOCK
@@ -50,6 +51,8 @@ class MockProvider:
             return
         subject = f"Tool {last.tool_name} returned" if last.role == "tool" else "You said"
         reply = f"[Mock response: no model was called] {subject}: {last.content}"
+        if request.output_schema:
+            reply = last.content
         for word in re.findall(r"\S+\s*", reply):
             yield TextDelta(word)
             await asyncio.sleep(0.01)

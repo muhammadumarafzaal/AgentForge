@@ -75,6 +75,9 @@ class ModelRequest:
     max_output_tokens: int = 4096
     temperature: float | None = None
     effort: Effort | None = None
+    # A JSON Schema for the final answer. Providers enforce it to different degrees, so the caller
+    # still validates the text.
+    output_schema: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)

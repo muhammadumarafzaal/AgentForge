@@ -120,8 +120,15 @@ class AnthropicProvider:
         }
         if request.system:
             params["system"] = request.system
+        output_config: dict[str, Any] = {}
         if request.effort:
-            params["output_config"] = {"effort": request.effort}
+            output_config["effort"] = request.effort
+        if request.output_schema:
+            # The API accepts a subset of JSON Schema. The SDK moves the rest into descriptions.
+            schema = anthropic.transform_schema(request.output_schema)
+            output_config["format"] = {"type": "json_schema", "schema": schema}
+        if output_config:
+            params["output_config"] = output_config
         if request.tools:
             params["tools"] = [
                 {"name": t.name, "description": t.description, "input_schema": t.parameters}

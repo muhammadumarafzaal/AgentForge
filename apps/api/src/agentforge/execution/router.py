@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from agentforge.core.logging import redact
 from agentforge.core.security import decrypt_secret
 from agentforge.execution.config import AgentConfig, ModelRef
+from agentforge.execution.output_schema import output_problem
 from agentforge.gateway.factory import build_provider
 from agentforge.gateway.pricing import Price, estimate_cost
 from agentforge.gateway.types import (
@@ -26,6 +27,7 @@ from agentforge.gateway.types import (
     ModelRequest,
     ProviderError,
     ProviderKind,
+    StopReason,
     TextDelta,
     ToolSpec,
     Usage,
@@ -149,6 +151,7 @@ class ModelRouter:
             max_output_tokens=settings.max_output_tokens,
             temperature=settings.temperature if supports.temperature else None,
             effort=settings.effort if supports.effort else None,
+            output_schema=self._config.output_schema,
         )
 
     async def complete(self, messages: list[Message], tools: list[ToolSpec]) -> Completed:
@@ -186,6 +189,7 @@ class ModelRouter:
     ) -> Completed:
         started_at, clock = datetime.now(UTC), time.perf_counter()
         streamed = False
+        schema = self._config.output_schema
 
         async def record(usage: Usage, **outcome: object) -> None:
             await self._on_attempt(
@@ -205,13 +209,19 @@ class ModelRouter:
             async for event in self._client(candidate).stream(
                 self._request(candidate, messages, tools)
             ):
-                if isinstance(event, TextDelta):
+                if not isinstance(event, TextDelta):
+                    completed = event
+                elif schema is None:
                     streamed = True
                     await self._on_text(event.text)
-                else:
-                    completed = event
             if completed is None:
                 raise ProviderError(ErrorKind.BAD_OUTPUT, "The provider returned no response.")
+            if (
+                schema is not None
+                and completed.stop_reason is StopReason.END
+                and (problem := output_problem(schema, completed.message.content))
+            ):
+                raise ProviderError(ErrorKind.BAD_OUTPUT, problem, usage=completed.usage)
         except ProviderError as error:
             error.message = redact(error.message)
             await record(error.usage, error=error)
@@ -219,6 +229,9 @@ class ModelRouter:
                 raise _Interrupted(error) from None
             raise
         await record(completed.usage, stop_reason=completed.stop_reason)
+        if schema is not None and completed.message.content:
+            # Held back until now, so an answer that fails validation is retried unseen.
+            await self._on_text(completed.message.content)
         return completed
 
 
