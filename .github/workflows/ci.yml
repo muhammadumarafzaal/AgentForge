@@ -40,6 +40,7 @@ jobs:
         run: |
           uv run alembic upgrade head
           uv run alembic check
+      - run: uv run python scripts/schema_doc.py --check
       - run: uv run pytest -n 4
 
   web:
