@@ -1,7 +1,8 @@
 """Test harness.
 
 Each pytest-xdist worker gets its own database and Redis index, so suites run in parallel without
-sharing state. The database is created and migrated by the owner role; the application under test
+sharing state. Checkouts that run their tests at the same time also need different TEST_SLOT values
+(0 to 6). The database is created and migrated by the owner role; the application under test
 connects as the restricted role, exactly as in production.
 """
 
@@ -21,6 +22,7 @@ from dotenv import dotenv_values
 
 API_ROOT = Path(__file__).resolve().parent.parent
 WORKER = os.environ.get("PYTEST_XDIST_WORKER", "main")
+SLOT = int(os.environ.get("TEST_SLOT", "0"))
 WORKER_INDEX = int(WORKER.removeprefix("gw")) if WORKER.startswith("gw") else 0
 
 for key, value in dotenv_values(API_ROOT.parent.parent / ".env").items():
@@ -28,8 +30,11 @@ for key, value in dotenv_values(API_ROOT.parent.parent / ".env").items():
         os.environ.setdefault(key, value)
 os.environ["ENVIRONMENT"] = "test"
 os.environ["OLLAMA_ALLOWED_HOSTS"] = "localhost:11434"
-os.environ["POSTGRES_DB"] = f"agentforge_test_{WORKER}"
-os.environ["REDIS_URL"] = os.environ["REDIS_URL"].rsplit("/", 1)[0] + f"/{WORKER_INDEX + 5}"
+os.environ["POSTGRES_DB"] = f"agentforge_test_{SLOT}_{WORKER}"
+REDIS_INDEX = 8 + SLOT * 8 + WORKER_INDEX
+os.environ["REDIS_URL"] = os.environ["REDIS_URL"].rsplit("/", 1)[0] + f"/{REDIS_INDEX}"
+    os.environ["REDIS_URL"].rsplit("/", 1)[0] + f"/{8 + SLOT * 8 + WORKER_INDEX}"
+)
 
 import httpx  # noqa: E402
 from argon2 import PasswordHasher  # noqa: E402

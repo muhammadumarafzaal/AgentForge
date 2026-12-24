@@ -23,6 +23,7 @@ test-results/
 playwright-report/
 
 # local
+.claude/
 .DS_Store
 .idea/
 .vscode/
