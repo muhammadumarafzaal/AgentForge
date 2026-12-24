@@ -29,6 +29,7 @@ export type Studio = Graph & {
   undo: () => void;
   redo: () => void;
   load: (definition: WorkflowDefinition) => void;
+  /** Takes the definition as it was sent, because the server may write it differently. */
   markSaved: (definition: WorkflowDefinition) => void;
 };
 

@@ -23,6 +23,7 @@ import {
   api,
   errorMessage,
   type Workflow,
+  type WorkflowDefinition,
   type WorkflowValidation,
   type WorkflowVersion,
 } from "@/lib/api";
@@ -49,13 +50,10 @@ function SaveDialog({ workflow, onClose }: { workflow: Workflow; onClose: () => 
   const studio = useStudio((current) => current);
   const [note, setNote] = useState("");
   const save = useMutation({
-    mutationFn: () =>
-      api.post<WorkflowVersion>(`/workflows/${workflow.id}/versions`, {
-        definition: toDefinition(studio),
-        note,
-      }),
-    onSuccess: (version) => {
-      studio.markSaved(version.definition);
+    mutationFn: (definition: WorkflowDefinition) =>
+      api.post<WorkflowVersion>(`/workflows/${workflow.id}/versions`, { definition, note }),
+    onSuccess: (version, definition) => {
+      studio.markSaved(definition);
       queryClient.setQueryData(["workflow-version", version.id], version);
       void queryClient.invalidateQueries({ queryKey: ["workflows"] });
       toast.success(`Saved version ${version.number}`);
@@ -73,7 +71,7 @@ function SaveDialog({ workflow, onClose }: { workflow: Workflow; onClose: () => 
       error={save.error}
       onSubmit={(event) => {
         event.preventDefault();
-        save.mutate();
+        save.mutate(toDefinition(studio));
       }}
     >
       <Field>
