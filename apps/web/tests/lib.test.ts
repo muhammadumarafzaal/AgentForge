@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { defaultConfig, diffConfigs, toConfig, toForm } from "@/lib/agent-form";
+import { configSchema, defaultConfig, diffConfigs, toConfig, toForm } from "@/lib/agent-form";
 import type { AgentConfig } from "@/lib/api";
 import { formatCost, formatDuration } from "@/lib/format";
 import { safeNext } from "@/lib/navigation";
@@ -12,6 +12,18 @@ describe("agent form", () => {
     const config = toConfig(form, { temperature: true, effort: false });
     expect(config.model.primary).toEqual({ provider_id: "abc-123", model: "llama3:8b" });
     expect(toForm({ schema_version: 1, ...config } as AgentConfig)).toEqual(form);
+  });
+
+  it("keeps an output schema as an object and rejects anything else", () => {
+    const config = toConfig(
+      { ...form, output_schema: '{"type": "object"}' },
+      { temperature: true, effort: false },
+    );
+    expect(config.output_schema).toEqual({ type: "object" });
+    expect(toForm(config as AgentConfig).output_schema).toBe('{\n  "type": "object"\n}');
+    const { output_schema } = configSchema.shape;
+    expect(["", " ", "{}"].every((text) => output_schema.safeParse(text).success)).toBe(true);
+    expect(["{", "[]", "null", "5"].some((text) => output_schema.safeParse(text).success)).toBe(false);
   });
 
   it("drops settings the provider does not accept", () => {

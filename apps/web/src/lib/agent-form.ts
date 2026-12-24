@@ -9,6 +9,17 @@ const integer = (min: number, max: number) =>
     .min(min, `Enter at least ${min}.`)
     .max(max, `Enter at most ${max}.`);
 
+/** The server checks the schema itself; this only catches text that is not a JSON object. */
+const jsonObjectOrEmpty = z.string().refine((text) => {
+  if (!text.trim()) return true;
+  try {
+    const value: unknown = JSON.parse(text);
+    return typeof value === "object" && value !== null && !Array.isArray(value);
+  } catch {
+    return false;
+  }
+}, "Enter a JSON object.");
+
 const modelKey = z.string().min(1, "Choose a model.");
 
 /** Mirrors the server's AgentConfig, which validates again before saving. */
@@ -21,6 +32,7 @@ export const configSchema = z.object({
   temperature: z.number().min(0, "Enter 0 to 2.").max(2, "Enter 0 to 2.").nullable(),
   effort: z.enum(["default", "low", "medium", "high", "xhigh", "max"]),
   tools: z.array(z.string()),
+  output_schema: jsonObjectOrEmpty,
   max_iterations: integer(1, 50),
   timeout_seconds: integer(5, 900),
   max_total_tokens: integer(100, 5_000_000),
@@ -48,6 +60,7 @@ export const defaultConfig: ConfigForm = {
   temperature: null,
   effort: "default",
   tools: [],
+  output_schema: "",
   max_iterations: 8,
   timeout_seconds: 120,
   max_total_tokens: 100_000,
@@ -66,6 +79,7 @@ export function toForm(config: AgentConfig): ConfigForm {
     temperature: model.temperature ?? null,
     effort: model.effort ?? "default",
     tools: config.tools,
+    output_schema: config.output_schema ? JSON.stringify(config.output_schema, null, 2) : "",
     ...limits,
     ...retry,
   };
@@ -83,6 +97,7 @@ export function toConfig(form: ConfigForm, supports: { temperature: boolean; eff
       effort: supports.effort && form.effort !== "default" ? form.effort : null,
     },
     tools: form.tools,
+    output_schema: form.output_schema.trim() ? JSON.parse(form.output_schema) : null,
     limits: {
       max_iterations: form.max_iterations,
       timeout_seconds: form.timeout_seconds,

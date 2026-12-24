@@ -246,6 +246,19 @@ export function ConfigFields<T extends ConfigForm>({
         />
       </Section>
 
+      <Section title="Output">
+        <TextField
+          form={form}
+          name="output_schema"
+          label="Output schema"
+          multiline
+          spellCheck={false}
+          className="min-h-32 font-mono text-[13px] leading-relaxed"
+          placeholder='{"type": "object", "properties": {…}}'
+          description="Optional JSON Schema for the final answer. An answer that does not match is retried, and the text appears once it is complete."
+        />
+      </Section>
+
       <Section title="Limits">
         <div className="grid gap-5 sm:grid-cols-2">
           <TextField

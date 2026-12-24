@@ -690,6 +690,10 @@ export interface components {
              * @default []
              */
             tools: string[];
+            /** Output Schema */
+            output_schema?: {
+                [key: string]: unknown;
+            } | null;
             /**
              * @default {
              *       "max_iterations": 8,

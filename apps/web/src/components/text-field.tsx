@@ -45,7 +45,13 @@ export function TextField<T extends FieldValues>({
     <Field data-invalid={Boolean(error)}>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
       {multiline ? (
-        <Textarea {...shared} className={props.className} placeholder={props.placeholder} disabled={props.disabled} />
+        <Textarea
+          {...shared}
+          className={props.className}
+          placeholder={props.placeholder}
+          disabled={props.disabled}
+          spellCheck={props.spellCheck}
+        />
       ) : (
         <Input
           {...props}
