@@ -9,8 +9,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from agentforge.execution.config import AgentConfig
 from agentforge.execution.graph import RunFailed
+from agentforge.execution.memory import memory_tools
 from agentforge.execution.tools import BUILTIN_TOOLS, BuiltinTool, validate_arguments
 from agentforge.gateway.types import ToolSpec
+from agentforge.knowledge.tools import knowledge_tools
 
 
 @dataclass(frozen=True)
@@ -20,6 +22,8 @@ class ToolContext:
     run_id: UUID
     # The person the run acts for. None once that account has been deleted.
     user_id: UUID | None
+    agent_id: UUID | None = None
+    thread_id: UUID | None = None
 
 
 @dataclass(frozen=True)
@@ -50,7 +54,7 @@ async def builtin_tools(
     return [_bind(BUILTIN_TOOLS[name]) for name in config.tools]
 
 
-SOURCES: tuple[ToolSource, ...] = (builtin_tools,)
+SOURCES: tuple[ToolSource, ...] = (builtin_tools, knowledge_tools, memory_tools)
 
 
 async def load_tools(

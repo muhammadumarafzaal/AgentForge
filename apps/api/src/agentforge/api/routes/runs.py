@@ -1,5 +1,6 @@
 import json
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime
 from typing import Annotated, Any
 from uuid import UUID, uuid4
 
@@ -7,11 +8,14 @@ import structlog
 from fastapi import APIRouter, Depends, Header
 from sqlalchemy import Row, Select, func, select, update
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
 from sse_starlette import EventSourceResponse, ServerSentEvent
 
 from agentforge.api.deps import OrgContext, PageDep, require
 from agentforge.api.routes.agents import get_agent, latest_version
+from agentforge.api.routes.threads import get_thread
 from agentforge.api.schemas import (
+    CitationOut,
     InvocationOut,
     Page,
     RunIn,
@@ -30,12 +34,16 @@ from agentforge.models import (
     Agent,
     AgentRun,
     AgentVersion,
+    Document,
     ModelInvocation,
     Project,
+    RetrievalLog,
     RunStatus,
     ToolExecution,
 )
 from agentforge.services.access import visible_projects
+from agentforge.services.document_access import document_visible
+from agentforge.services.run_privacy import output_hidden
 
 log = structlog.get_logger()
 router = APIRouter(prefix="/agent-runs", tags=["agent runs"])
@@ -44,6 +52,8 @@ ReadCtx = Annotated[OrgContext, Depends(require(Permission.READ))]
 RunCtx = Annotated[OrgContext, Depends(require(Permission.AGENTS_RUN))]
 
 _PREVIEW = 200
+# Event fields that can repeat what a run read.
+_PRODUCED = {"text", "output", "arguments"}
 
 
 def visible_runs(ctx: OrgContext) -> Select[AgentRun, str, int]:
@@ -81,10 +91,49 @@ def summary(row: Row[AgentRun, str, int]) -> RunSummaryOut:
     )
 
 
+async def _is_hidden(session: AsyncSession, org_id: UUID, run_id: UUID, viewer_id: UUID) -> bool:
+    hidden = await session.scalar(
+        select(output_hidden(org_id, viewer_id)).where(AgentRun.id == run_id)
+    )
+    return hidden is not False
+
+
+async def _citations(ctx: OrgContext, run_id: UUID) -> list[CitationOut]:
+    found = await ctx.session.scalars(
+        select(RetrievalLog.results)
+        .where(RetrievalLog.run_id == run_id)
+        .order_by(RetrievalLog.created_at)
+    )
+    results = {result["number"]: result for results in found for result in results}
+    ids = {UUID(result["document_id"]) for result in results.values()}
+    readable = {
+        str(document.id): document
+        for document in await ctx.session.scalars(
+            select(Document).where(Document.id.in_(ids), document_visible(ctx.org_id, ctx.user.id))
+        )
+    }
+    return [
+        CitationOut(
+            number=number,
+            chunk_id=result["chunk_id"],
+            knowledge_base_id=document.knowledge_base_id,
+            document_id=document.id,
+            document_name=document.name,
+            page=result["page"],
+            section=result["section"],
+            score=result["score"],
+        )
+        if (document := readable.get(result["document_id"]))
+        else CitationOut(number=number)
+        for number, result in sorted(results.items())
+    ]
+
+
 async def _detail(ctx: OrgContext, run_id: UUID) -> RunOut:
     row = (await ctx.session.execute(visible_runs(ctx).where(AgentRun.id == run_id))).one_or_none()
     if row is None:
         raise NotFound("Run not found.")
+    hidden = await _is_hidden(ctx.session, ctx.org_id, run_id, ctx.user.id)
     invocations = await ctx.session.scalars(
         select(ModelInvocation)
         .where(ModelInvocation.run_id == run_id)
@@ -98,9 +147,17 @@ async def _detail(ctx: OrgContext, run_id: UUID) -> RunOut:
     return RunOut(
         **summary(row).model_dump(),
         input=row[0].input,
-        output=row[0].output,
+        output=None if hidden else row[0].output,
+        thread_id=row[0].thread_id,
+        output_hidden=hidden,
+        citations=[] if hidden else await _citations(ctx, run_id),
         model_invocations=[InvocationOut.model_validate(i) for i in invocations],
-        tool_executions=[ToolExecutionOut.model_validate(t) for t in tools],
+        tool_executions=[
+            ToolExecutionOut.model_validate(t).model_copy(
+                update={"arguments": None, "output": ""} if hidden else {}
+            )
+            for t in tools
+        ],
     )
 
 
@@ -125,6 +182,12 @@ async def start_run(
         if found is None:
             raise NotFound("Version not found.")
         version_id = found
+    if body.thread_id is not None:
+        thread = await get_thread(ctx, body.thread_id)
+        if thread.agent_id != agent.id:
+            raise NotFound("Conversation not found.")
+        thread.title = thread.title or " ".join(body.input.split())[:120]
+        thread.updated_at = datetime.now(UTC)
 
     run = AgentRun(
         id=uuid4(),
@@ -132,6 +195,7 @@ async def start_run(
         project_id=agent.project_id,
         agent_id=agent.id,
         agent_version_id=version_id,
+        thread_id=body.thread_id,
         trace_id=uuid4().hex,
         status=RunStatus.QUEUED,
         input=body.input,
@@ -143,17 +207,27 @@ async def start_run(
         async with ctx.session.begin_nested():
             ctx.session.add(run)
     except IntegrityError:
-        # Only the idempotency key can collide, so this request was already accepted.
-        existing = await ctx.session.scalar(
-            select(AgentRun).where(
-                AgentRun.organization_id == ctx.org_id,
-                AgentRun.created_by == ctx.user.id,
-                AgentRun.idempotency_key == idempotency_key,
+        # Either this request was already accepted, or the conversation has an unfinished turn.
+        existing = None
+        if idempotency_key is not None:
+            existing = await ctx.session.scalar(
+                select(AgentRun).where(
+                    AgentRun.organization_id == ctx.org_id,
+                    AgentRun.created_by == ctx.user.id,
+                    AgentRun.idempotency_key == idempotency_key,
+                )
             )
-        )
         if existing is None:
-            raise
-        if existing.agent_id != agent.id or existing.input != body.input:
+            if body.thread_id is None:
+                raise
+            raise Conflict(
+                "This conversation is still waiting for an answer.", code="thread_busy"
+            ) from None
+        if (
+            existing.agent_id != agent.id
+            or existing.input != body.input
+            or existing.thread_id != body.thread_id
+        ):
             raise Conflict(
                 "This idempotency key was used for a different request.",
                 code="idempotency_mismatch",
@@ -230,29 +304,49 @@ async def cancel_run(run_id: UUID, ctx: RunCtx) -> RunOut:
     return await _detail(ctx, run_id)
 
 
-async def _final_event(org_id: UUID, run_id: UUID) -> ServerSentEvent | None:
+async def _final_event(org_id: UUID, run_id: UUID, viewer_id: UUID) -> ServerSentEvent | None:
     """Build the closing event from the database, for streams that have already expired."""
     async with session_scope(org_id=org_id) as session:
         run = await session.get(AgentRun, run_id)
+        hidden = await _is_hidden(session, org_id, run_id, viewer_id)
     if run is None or run.status not in TERMINAL_STATUSES:
         return None
     data = {
-        "output": run.output,
+        "output": None if hidden else run.output,
         "error_code": run.error_code,
         "error_message": run.error_message,
     }
     return ServerSentEvent(json.dumps(data), event=f"run.{run.status}")
 
 
-async def _event_stream(org_id: UUID, run_id: UUID, after: str) -> AsyncIterator[Any]:
-    finished = await _final_event(org_id, run_id)
+async def _visible_data(
+    org_id: UUID, run_id: UUID, viewer_id: UUID, data: dict[str, Any]
+) -> dict[str, Any]:
+    """Leave out what a run produced for people who may not see it. A run is marked before it
+    publishes anything it read, so checking after an event has arrived is early enough."""
+    if not _PRODUCED & data.keys():
+        return data
+    async with session_scope(org_id=org_id) as session:
+        if not await _is_hidden(session, org_id, run_id, viewer_id):
+            return data
+    blank = {"text": "", "output": None, "arguments": None}
+    return data | {key: blank[key] for key in _PRODUCED & data.keys()}
+
+
+async def _event_stream(
+    org_id: UUID, run_id: UUID, after: str, viewer_id: UUID, *, own: bool
+) -> AsyncIterator[Any]:
+    finished = await _final_event(org_id, run_id, viewer_id)
     if finished is not None and not await events.read(run_id, after, block_ms=1):
         yield finished
         return
     async for event in events.follow(run_id, after):
         if event is not None:
-            yield ServerSentEvent(json.dumps(event.data), event=event.type, id=event.id)
-        elif final := await _final_event(org_id, run_id):
+            data = event.data
+            if not own:
+                data = await _visible_data(org_id, run_id, viewer_id, data)
+            yield ServerSentEvent(json.dumps(data), event=event.type, id=event.id)
+        elif final := await _final_event(org_id, run_id, viewer_id):
             yield final
             return
 
@@ -264,10 +358,11 @@ async def stream_run(
     last_event_id: Annotated[str, Header(pattern=r"^\d{1,20}(-\d{1,20})?$")] = "0",
 ) -> EventSourceResponse:
     await _detail(ctx, run_id)
+    creator = await ctx.session.scalar(select(AgentRun.created_by).where(AgentRun.id == run_id))
     # A stream can stay open for minutes, so give the connection back before it starts.
     await ctx.session.close()
     return EventSourceResponse(
-        _event_stream(ctx.org_id, run_id, last_event_id),
+        _event_stream(ctx.org_id, run_id, last_event_id, ctx.user.id, own=creator == ctx.user.id),
         headers={"Cache-Control": "no-store, no-transform", "X-Accel-Buffering": "no"},
         ping=15,
     )
