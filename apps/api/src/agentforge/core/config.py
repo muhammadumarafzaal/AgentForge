@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     access_token_minutes: int = 15
     session_days: int = 30
 
+    # Comma-separated host:port values that organizations may use as an Ollama server.
+    ollama_allowed_hosts: str = ""
+
     web_origin: str = "http://localhost:3000"
 
     @field_validator("jwt_secret")
@@ -74,4 +77,4 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()
+    return Settings()  # type: ignore[call-arg]  # values come from the environment

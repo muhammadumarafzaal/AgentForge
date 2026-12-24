@@ -45,8 +45,8 @@ A missing `WHERE` clause therefore fails closed. Composite foreign keys that inc
 
 | Decision | Reason |
 | --- | --- |
-| Own provider adapters over `httpx`, not LiteLLM | Four providers are in scope. Thin adapters keep capability differences explicit and keep credentials out of a third-party layer's logging. |
+| Own provider adapters, not LiteLLM | Four providers are in scope. Thin adapters keep capability differences explicit and keep credentials out of a third-party layer's logging. Anthropic goes through its official SDK, the others through `httpx`. |
 | arq on Redis for jobs | Redis is already required for streaming and rate limits. Run state lives in PostgreSQL, so the queue can be replaced. |
-| Agent versions are append-only | Runs, evaluations and deployments must refer to configuration that cannot change. A database trigger rejects updates. |
+| Agent versions are append-only | Runs, evaluations and deployments must refer to configuration that cannot change. the application role has no UPDATE or DELETE privilege on them. |
 | Cookie sessions through a same-origin proxy | Tokens stay in `httpOnly` cookies, out of reach of scripts, and no CORS setup is needed. |
 | Mock provider is a separate provider type | Mock output is stored and shown as mock. It is never a silent fallback for a real provider. |
