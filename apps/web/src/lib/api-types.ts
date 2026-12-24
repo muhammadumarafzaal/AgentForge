@@ -633,6 +633,178 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/mcp-servers/stdio-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Stdio Options
+         * @description Local servers that the operator offers. Their commands are never shown.
+         */
+        get: operations["list_stdio_options_api_v1_mcp_servers_stdio_options_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mcp-servers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Servers */
+        get: operations["list_servers_api_v1_mcp_servers_get"];
+        put?: never;
+        /** Create Server */
+        post: operations["create_server_api_v1_mcp_servers_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mcp-servers/{server_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Server */
+        get: operations["read_server_api_v1_mcp_servers__server_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Server */
+        delete: operations["delete_server_api_v1_mcp_servers__server_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Server */
+        patch: operations["update_server_api_v1_mcp_servers__server_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/mcp-servers/{server_id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test Server
+         * @description Check the connection in the worker. `checking` is true until the result is stored.
+         */
+        post: operations["test_server_api_v1_mcp_servers__server_id__test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mcp-servers/{server_id}/discover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Discover Tools
+         * @description Update the tools in the worker. New and changed tools are disabled until reviewed.
+         */
+        post: operations["discover_tools_api_v1_mcp_servers__server_id__discover_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mcp-tools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Tools
+         * @description All tools, or with `project_id` only those that agents of that project may use.
+         */
+        get: operations["list_tools_api_v1_mcp_tools_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mcp-tools/{tool_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Tool */
+        get: operations["read_tool_api_v1_mcp_tools__tool_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Tool */
+        patch: operations["update_tool_api_v1_mcp_tools__tool_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/mcp-tools/{tool_id}/calls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Try Tool
+         * @description Call a tool by hand, enabled or not. Read the result with the id that is returned.
+         */
+        post: operations["try_tool_api_v1_mcp_tools__tool_id__calls_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mcp-tools/{tool_id}/calls/{call_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Trial Result */
+        get: operations["read_trial_result_api_v1_mcp_tools__tool_id__calls__call_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/healthz": {
         parameters: {
             query?: never;
@@ -690,6 +862,11 @@ export interface components {
              * @default []
              */
             tools: string[];
+            /**
+             * Mcp Tools
+             * @default []
+             */
+            mcp_tools: string[];
             /**
              * @default {
              *       "max_iterations": 8,
@@ -772,6 +949,11 @@ export interface components {
             /** Archived */
             archived?: boolean | null;
         };
+        /**
+         * ApprovalPolicy
+         * @enum {string}
+         */
+        ApprovalPolicy: "allow" | "require_approval" | "deny";
         /** AuditLogOut */
         AuditLogOut: {
             /**
@@ -949,6 +1131,231 @@ export interface components {
             email: string;
             /** Password */
             password: string;
+        };
+        /** McpServerIn */
+        McpServerIn: {
+            /** Name */
+            name: string;
+            /** @default streamable_http */
+            transport: components["schemas"]["McpTransport"];
+            /** Url */
+            url?: string | null;
+            /**
+             * Auth Header
+             * @default Authorization
+             */
+            auth_header: string;
+            /** Auth Value */
+            auth_value?: string | null;
+            /** Stdio Id */
+            stdio_id?: string | null;
+        };
+        /** McpServerOut */
+        McpServerOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Slug */
+            slug: string;
+            transport: components["schemas"]["McpTransport"];
+            /** Url */
+            url: string | null;
+            /** Stdio Id */
+            stdio_id: string | null;
+            /** Auth Header */
+            auth_header: string | null;
+            /** Has Credential */
+            has_credential: boolean;
+            /** Enabled */
+            enabled: boolean;
+            health: components["schemas"]["HealthStatus"];
+            /** Health Message */
+            health_message: string | null;
+            /** Health Checked At */
+            health_checked_at: string | null;
+            /** Checking */
+            checking: boolean;
+            /** Protocol Version */
+            protocol_version: string | null;
+            /** Server Name */
+            server_name: string | null;
+            /** Server Version */
+            server_version: string | null;
+            /** Last Discovered At */
+            last_discovered_at: string | null;
+            /** Skipped Tools */
+            skipped_tools: components["schemas"]["SkippedTool"][];
+            /** Tool Count */
+            tool_count: number;
+            /** Enabled Tool Count */
+            enabled_tool_count: number;
+            /** Changed Tool Count */
+            changed_tool_count: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** McpServerPatch */
+        McpServerPatch: {
+            /** Name */
+            name?: string | null;
+            /** Enabled */
+            enabled?: boolean | null;
+            /** Url */
+            url?: string | null;
+            /** Auth Header */
+            auth_header?: string | null;
+            /** Auth Value */
+            auth_value?: string | null;
+        };
+        /** McpToolOut */
+        McpToolOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Server Id
+             * Format: uuid
+             */
+            server_id: string;
+            /** Server Name */
+            server_name: string;
+            /** Name */
+            name: string;
+            /** Model Name */
+            model_name: string;
+            /** Description */
+            description: string;
+            /** Untrusted Annotations */
+            untrusted_annotations: {
+                [key: string]: unknown;
+            };
+            /** Schema Hash */
+            schema_hash: string;
+            /** Enabled */
+            enabled: boolean;
+            policy: components["schemas"]["ApprovalPolicy"];
+            /** Stale */
+            stale: boolean;
+            /** Changed */
+            changed: boolean;
+            /** Restricted */
+            restricted: boolean;
+            /**
+             * First Seen At
+             * Format: date-time
+             */
+            first_seen_at: string;
+            /**
+             * Last Seen At
+             * Format: date-time
+             */
+            last_seen_at: string;
+            /** Input Schema */
+            input_schema: {
+                [key: string]: unknown;
+            };
+            reviewed_definition: components["schemas"]["ToolDefinitionOut"] | null;
+            /** Reviewed At */
+            reviewed_at: string | null;
+            /** Project Ids */
+            project_ids: string[];
+        };
+        /** McpToolPatch */
+        McpToolPatch: {
+            /** Enabled */
+            enabled?: boolean | null;
+            /** Schema Hash */
+            schema_hash?: string | null;
+            policy?: components["schemas"]["ApprovalPolicy"] | null;
+            /** Project Ids */
+            project_ids?: string[] | null;
+        };
+        /** McpToolSummaryOut */
+        McpToolSummaryOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Server Id
+             * Format: uuid
+             */
+            server_id: string;
+            /** Server Name */
+            server_name: string;
+            /** Name */
+            name: string;
+            /** Model Name */
+            model_name: string;
+            /** Description */
+            description: string;
+            /** Untrusted Annotations */
+            untrusted_annotations: {
+                [key: string]: unknown;
+            };
+            /** Schema Hash */
+            schema_hash: string;
+            /** Enabled */
+            enabled: boolean;
+            policy: components["schemas"]["ApprovalPolicy"];
+            /** Stale */
+            stale: boolean;
+            /** Changed */
+            changed: boolean;
+            /** Restricted */
+            restricted: boolean;
+            /**
+             * First Seen At
+             * Format: date-time
+             */
+            first_seen_at: string;
+            /**
+             * Last Seen At
+             * Format: date-time
+             */
+            last_seen_at: string;
+        };
+        /**
+         * McpTransport
+         * @enum {string}
+         */
+        McpTransport: "streamable_http" | "stdio";
+        /** McpTrialIn */
+        McpTrialIn: {
+            /**
+             * Arguments
+             * @default {}
+             */
+            arguments: {
+                [key: string]: unknown;
+            };
+        };
+        /** McpTrialOut */
+        McpTrialOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "running" | "succeeded" | "failed";
+            /** Output */
+            output?: string | null;
+            /** Latency Ms */
+            latency_ms?: number | null;
         };
         /** MemberOut */
         MemberOut: {
@@ -1138,6 +1545,17 @@ export interface components {
             /** Offset */
             offset: number;
         };
+        /** Page[McpToolSummaryOut] */
+        Page_McpToolSummaryOut_: {
+            /** Items */
+            items: components["schemas"]["McpToolSummaryOut"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
         /** Page[ProjectOut] */
         Page_ProjectOut_: {
             /** Items */
@@ -1182,7 +1600,7 @@ export interface components {
          * Permission
          * @enum {string}
          */
-        Permission: "read" | "org:manage" | "members:manage" | "workspaces:manage" | "audit:read" | "projects:write" | "providers:manage" | "agents:write" | "agents:run";
+        Permission: "read" | "org:manage" | "members:manage" | "workspaces:manage" | "audit:read" | "projects:write" | "providers:manage" | "agents:write" | "agents:run" | "mcp:manage";
         /** ProfileIn */
         ProfileIn: {
             /** Name */
@@ -1490,6 +1908,33 @@ export interface components {
             user: components["schemas"]["UserOut"];
             /** Memberships */
             memberships: components["schemas"]["MembershipOut"][];
+        };
+        /** SkippedTool */
+        SkippedTool: {
+            /** Name */
+            name: string;
+            /** Reason */
+            reason: string;
+        };
+        /** StdioOptionOut */
+        StdioOptionOut: {
+            /** Id */
+            id: string;
+            /** Description */
+            description: string;
+        };
+        /** ToolDefinitionOut */
+        ToolDefinitionOut: {
+            /** Description */
+            description: string;
+            /** Input Schema */
+            input_schema: {
+                [key: string]: unknown;
+            };
+            /** Annotations */
+            annotations: {
+                [key: string]: unknown;
+            };
         };
         /** ToolExecutionOut */
         ToolExecutionOut: {
@@ -3280,6 +3725,447 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OverviewOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_stdio_options_api_v1_mcp_servers_stdio_options_get: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-organization-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StdioOptionOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_servers_api_v1_mcp_servers_get: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-organization-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpServerOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_server_api_v1_mcp_servers_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-organization-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpServerIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpServerOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_server_api_v1_mcp_servers__server_id__get: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-organization-id": string;
+            };
+            path: {
+                server_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpServerOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_server_api_v1_mcp_servers__server_id__delete: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-organization-id": string;
+            };
+            path: {
+                server_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_server_api_v1_mcp_servers__server_id__patch: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-organization-id": string;
+            };
+            path: {
+                server_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpServerPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpServerOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_server_api_v1_mcp_servers__server_id__test_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-organization-id": string;
+            };
+            path: {
+                server_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpServerOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    discover_tools_api_v1_mcp_servers__server_id__discover_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-organization-id": string;
+            };
+            path: {
+                server_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpServerOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_tools_api_v1_mcp_tools_get: {
+        parameters: {
+            query?: {
+                server_id?: string | null;
+                project_id?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header: {
+                "x-organization-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_McpToolSummaryOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_tool_api_v1_mcp_tools__tool_id__get: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-organization-id": string;
+            };
+            path: {
+                tool_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpToolOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_tool_api_v1_mcp_tools__tool_id__patch: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-organization-id": string;
+            };
+            path: {
+                tool_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpToolPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpToolOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    try_tool_api_v1_mcp_tools__tool_id__calls_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-organization-id": string;
+            };
+            path: {
+                tool_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpTrialIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpTrialOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_trial_result_api_v1_mcp_tools__tool_id__calls__call_id__get: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-organization-id": string;
+            };
+            path: {
+                tool_id: string;
+                call_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpTrialOut"];
                 };
             };
             /** @description Validation Error */
