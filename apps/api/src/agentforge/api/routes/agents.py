@@ -81,7 +81,7 @@ async def _out(ctx: OrgContext, agents: list[Agent]) -> list[AgentOut]:
     ]
 
 
-async def _check_models(ctx: OrgContext, config: AgentConfig) -> None:
+async def check_models(ctx: OrgContext, config: AgentConfig) -> None:
     """Checks that need the database: the models exist here and accept the chosen settings."""
     settings = config.model
     for index, ref in enumerate(settings.candidates):
@@ -179,7 +179,7 @@ async def list_agents(
 @router.post("/agents", status_code=201)
 async def create_agent(body: AgentIn, ctx: WriteCtx) -> AgentOut:
     await get_project(ctx, body.project_id, active=True)
-    await _check_models(ctx, body.config)
+    await check_models(ctx, body.config)
     agent = Agent(
         id=uuid4(),
         organization_id=ctx.org_id,
@@ -249,7 +249,7 @@ async def save_version(agent_id: UUID, body: VersionIn, ctx: WriteCtx) -> Versio
     agent = await get_agent(ctx, agent_id, lock=True)
     if agent.archived_at is not None:
         raise Conflict("Restore this agent before editing it.", code="archived")
-    await _check_models(ctx, body.config)
+    await check_models(ctx, body.config)
     number = (await latest_version(ctx, agent_id)).number + 1
     version = _version(ctx, agent_id, number, body)
     ctx.session.add(version)
