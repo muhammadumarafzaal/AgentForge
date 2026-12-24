@@ -47,3 +47,26 @@ export function formatRelative(iso: string, now = Date.now()): string {
     if (Math.abs(seconds) >= size) return relative.format(Math.trunc(seconds / size), unit);
   return "just now";
 }
+
+/** A readable name for a browser, from the user agent it reported at sign-in. */
+export function deviceName(userAgent: string | null): string {
+  if (!userAgent) return "Unknown device";
+  // Order matters: Edge and Opera also claim to be Chrome, and Chrome claims to be Safari.
+  const find = (names: [RegExp, string][]) => names.find(([test]) => test.test(userAgent))?.[1];
+  const browser = find([
+    [/Edg\//, "Edge"],
+    [/OPR\//, "Opera"],
+    [/Firefox\//, "Firefox"],
+    [/Chrome\//, "Chrome"],
+    [/Safari\//, "Safari"],
+  ]);
+  const system = find([
+    [/iPhone|iPad/, "iOS"],
+    [/Android/, "Android"],
+    [/Windows/, "Windows"],
+    [/Mac OS X/, "macOS"],
+    [/Linux/, "Linux"],
+  ]);
+  if (browser && system) return `${browser} on ${system}`;
+  return browser ?? system ?? "Unknown device";
+}

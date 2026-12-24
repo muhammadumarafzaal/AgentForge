@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
@@ -42,6 +42,11 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
       queryClient.clear();
       router.replace(safeNext(next));
     },
+  });
+  const options = useQuery({
+    queryKey: ["auth-options"],
+    queryFn: () => api.get<{ password_recovery: boolean }>("/auth/options"),
+    enabled: isLogin,
   });
   const other = `${isLogin ? "/register" : "/login"}${next ? `?next=${encodeURIComponent(next)}` : ""}`;
 
@@ -87,6 +92,13 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
           {isLogin ? "Create an account" : "Sign in"}
         </Link>
       </p>
+      {options.data?.password_recovery && (
+        <p className="mt-2 text-sm">
+          <Link href="/forgot" className="underline underline-offset-4">
+            Forgot your password?
+          </Link>
+        </p>
+      )}
     </>
   );
 }

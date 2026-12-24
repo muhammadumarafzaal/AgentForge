@@ -6,6 +6,7 @@ import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 
+import { DevicesSettings } from "@/components/settings/devices";
 import { TextField } from "@/components/text-field";
 import { Button } from "@/components/ui/button";
 import { FieldError, FieldGroup } from "@/components/ui/field";
@@ -106,6 +107,7 @@ export function ProfileSettings() {
           </Button>
         </FieldGroup>
       </form>
+      <DevicesSettings />
     </div>
   );
 }

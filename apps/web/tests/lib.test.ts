@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { configSchema, defaultConfig, diffConfigs, toConfig, toForm } from "@/lib/agent-form";
 import type { AgentConfig } from "@/lib/api";
-import { formatCost, formatDuration } from "@/lib/format";
+import { deviceName, formatCost, formatDuration } from "@/lib/format";
 import { safeNext } from "@/lib/navigation";
 
 describe("agent form", () => {
@@ -47,6 +47,11 @@ describe("formatting", () => {
     expect(formatCost("0.00000000")).toBe("$0.00");
     expect(formatCost("0.00000100")).toBe("<$0.0001");
     expect(formatCost("1.5")).toBe("$1.50");
+  });
+  it("names a browser that also claims to be others", () => {
+    const edge = "Mozilla/5.0 (Windows NT 10.0) Chrome/140.0 Safari/537.36 Edg/140.0";
+    expect(deviceName(edge)).toBe("Edge on Windows");
+    expect(deviceName("curl/8.0")).toBe("Unknown device");
   });
   it("formats durations", () => {
     expect([null, 12, 1500, 61_000].map(formatDuration)).toEqual(["–", "12 ms", "1.5 s", "1 min 1 s"]);

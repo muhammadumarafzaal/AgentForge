@@ -16,7 +16,14 @@ import { TextField } from "@/components/text-field";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { api, errorMessage, type Invitation, type Member, type Role } from "@/lib/api";
+import {
+  api,
+  errorMessage,
+  type CreatedInvitation,
+  type Invitation,
+  type Member,
+  type Role,
+} from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { useSession } from "@/lib/session";
 
@@ -42,7 +49,7 @@ function InviteMember({ onClose }: { onClose: () => void }) {
   });
   const invite = useMutation({
     mutationFn: (values: z.infer<typeof inviteSchema>) =>
-      api.post<Invitation & { accept_url: string }>("/organizations/current/invitations", values),
+      api.post<CreatedInvitation>("/organizations/current/invitations", values),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["invitations"] }),
   });
   const link = invite.data?.accept_url;
@@ -53,7 +60,7 @@ function InviteMember({ onClose }: { onClose: () => void }) {
       title={link ? "Share this link" : "Invite member"}
       description={
         link
-          ? `AgentForge does not send email. Give this link to ${invite.data?.email}. It works once, for 7 days, and is not shown again.`
+          ? `${invite.data?.emailed ? `An email is on its way to ${invite.data.email}. You can also share this link yourself.` : `Email is not set up on this server. Give this link to ${invite.data?.email}.`} It works once, for 7 days, and is not shown again.`
           : undefined
       }
       submitLabel={link ? "Done" : "Create invitation"}

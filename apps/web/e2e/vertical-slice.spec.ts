@@ -55,5 +55,9 @@ test("register, create a project, connect a provider, build an agent, run it and
   await page.getByRole("link", { name: "Overview" }).click();
   await expect(page.getByText("Success rate")).toBeVisible();
   await expect(page.getByText("100%")).toBeVisible();
+
+  await page.getByRole("link", { name: "Settings" }).click();
+  await expect(page.getByText("Chrome on")).toBeVisible();
+  await expect(page.getByText("This device")).toBeVisible();
   expect(errors).toEqual([]);
 });
