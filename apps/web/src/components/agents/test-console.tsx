@@ -177,7 +177,7 @@ export function TestConsole({ agent, usesMock }: { agent: Agent; usesMock: boole
       >
         {threadId && <EarlierTurns threadId={threadId} runId={runId} />}
         {runId === null ? (
-          <p className="m-auto px-6 text-center text-sm text-muted-foreground">
+          <p className="m-auto px-6 py-4 text-center text-sm text-muted-foreground">
             {threadId
               ? "Send a message to continue the conversation."
               : "The response appears here as it is generated."}

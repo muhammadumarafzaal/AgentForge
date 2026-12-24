@@ -176,8 +176,8 @@ export function MemoryList() {
                       <span>Updated {formatRelative(memory.updated_at)}</span>
                       <span>
                         {memory.expires_at
-                          ? `Deleted after ${formatDate(memory.expires_at)}`
-                          : "Kept until deleted"}
+                          ? `Expires ${formatDate(memory.expires_at)}`
+                          : "Does not expire"}
                       </span>
                       {memory.source_run_id && (
                         <Link

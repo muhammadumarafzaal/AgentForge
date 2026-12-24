@@ -42,8 +42,8 @@ function Choice({
   return (
     <Field orientation="horizontal">
       <Checkbox id={id} checked={checked} onCheckedChange={onChange} />
-      <FieldLabel htmlFor={id} className="min-w-0 font-normal">
-        <span className="truncate">{label}</span>
+      <FieldLabel htmlFor={id} className="min-w-0 flex-1 font-normal">
+        <span className="min-w-0 break-words">{label}</span>
       </FieldLabel>
     </Field>
   );
@@ -129,7 +129,7 @@ export function DocumentAccess({
               />
             ))}
           </fieldset>
-          <fieldset className="max-h-48 space-y-2.5 overflow-y-auto">
+          <fieldset className="max-h-48 min-w-0 space-y-2.5 overflow-y-auto">
             <legend className="mb-2 text-sm font-medium">People</legend>
             {members.error && <FieldError>{errorMessage(members.error)}</FieldError>}
             {members.data?.map((member) => (

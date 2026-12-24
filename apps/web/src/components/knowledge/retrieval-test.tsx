@@ -41,7 +41,7 @@ export function RetrievalTest({ base }: { base: KnowledgeBase }) {
       }),
   });
   return (
-    <div className="grid gap-6 lg:grid-cols-[22rem_1fr]">
+    <div className="grid gap-6 lg:grid-cols-[24rem_1fr]">
       <form noValidate onSubmit={form.handleSubmit((values) => search.mutate(values))}>
         <FieldGroup>
           <TextField form={form} name="query" label="Question" multiline />
