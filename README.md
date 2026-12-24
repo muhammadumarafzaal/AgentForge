@@ -49,6 +49,7 @@ npm run dev                            # http://localhost:3000
 
 - [Architecture](docs/ARCHITECTURE.md)
 - [Development guide](docs/DEVELOPMENT_GUIDE.md)
+- [API](docs/API_DOCUMENTATION.md)
 - [Database schema](docs/DATABASE_SCHEMA.md)
 - [Testing guide](docs/TESTING_GUIDE.md)
 - [Deployment guide](docs/DEPLOYMENT_GUIDE.md)
