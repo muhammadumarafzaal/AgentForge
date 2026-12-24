@@ -19,11 +19,16 @@ class Permission(StrEnum):
     PROVIDERS_MANAGE = "providers:manage"
     AGENTS_WRITE = "agents:write"
     AGENTS_RUN = "agents:run"
+    KNOWLEDGE_WRITE = "knowledge:write"
 
 
 _VIEWER = {Permission.READ}
 _EVALUATOR = _VIEWER | {Permission.AGENTS_RUN}
-_DEVELOPER = _EVALUATOR | {Permission.PROJECTS_WRITE, Permission.AGENTS_WRITE}
+_DEVELOPER = _EVALUATOR | {
+    Permission.PROJECTS_WRITE,
+    Permission.AGENTS_WRITE,
+    Permission.KNOWLEDGE_WRITE,
+}
 _ADMIN = _DEVELOPER | {
     Permission.MEMBERS_MANAGE,
     Permission.WORKSPACES_MANAGE,
