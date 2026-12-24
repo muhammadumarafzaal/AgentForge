@@ -24,12 +24,20 @@ from agentforge.models.identity import (
     Workspace,
     WorkspaceMember,
 )
+from agentforge.models.mcp import (
+    ApprovalPolicy,
+    McpServer,
+    McpTool,
+    McpToolPermission,
+    McpTransport,
+)
 
 __all__ = [
     "TERMINAL_STATUSES",
     "Agent",
     "AgentRun",
     "AgentVersion",
+    "ApprovalPolicy",
     "AuditLog",
     "AuthSession",
     "Base",
@@ -37,6 +45,10 @@ __all__ = [
     "CatalogModel",
     "HealthStatus",
     "Invitation",
+    "McpServer",
+    "McpTool",
+    "McpToolPermission",
+    "McpTransport",
     "ModelInvocation",
     "ModelProviderConfig",
     "Organization",

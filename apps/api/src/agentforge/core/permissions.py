@@ -19,6 +19,7 @@ class Permission(StrEnum):
     PROVIDERS_MANAGE = "providers:manage"
     AGENTS_WRITE = "agents:write"
     AGENTS_RUN = "agents:run"
+    MCP_MANAGE = "mcp:manage"
 
 
 _VIEWER = {Permission.READ}
@@ -29,6 +30,7 @@ _ADMIN = _DEVELOPER | {
     Permission.WORKSPACES_MANAGE,
     Permission.AUDIT_READ,
     Permission.PROVIDERS_MANAGE,
+    Permission.MCP_MANAGE,
 }
 
 ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
