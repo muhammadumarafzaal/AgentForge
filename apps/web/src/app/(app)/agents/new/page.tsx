@@ -35,7 +35,10 @@ function NewAgent() {
     resolver: zodResolver(schema),
     defaultValues: { ...defaultConfig, project_id: requested ?? "", name: "", description: "" },
   });
-  const primary = useWatch({ control: form.control, name: "primary" });
+  const [primary, projectId] = useWatch({
+    control: form.control,
+    name: ["primary", "project_id"],
+  });
   const supports = useModelSupport(primary);
   const create = useMutation({
     mutationFn: ({ project_id, name, description, ...config }: Values) =>
@@ -87,7 +90,7 @@ function NewAgent() {
           </FieldGroup>
         </div>
         <div className="border-t pt-8">
-          <ConfigFields form={form} />
+          <ConfigFields form={form} projectId={projectId} />
         </div>
         <div className="mt-8 flex items-center gap-3 border-t pt-5">
           <Button type="submit" disabled={create.isPending || create.isSuccess || !supports.ready}>

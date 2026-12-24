@@ -16,6 +16,7 @@ from agentforge.core.db import get_engine, session_scope
 from agentforge.core.logging import configure_logging
 from agentforge.core.redis import get_redis
 from agentforge.core.security import create_reset_token, decrypt_secret
+from agentforge.execution.mcp.jobs import check_mcp_server, try_mcp_tool
 from agentforge.execution.runner import RunExecutor
 from agentforge.models import User
 from agentforge.services.email import deliver, enqueue_email
@@ -65,7 +66,13 @@ async def shutdown(_ctx: dict[str, Any]) -> None:
 
 
 class WorkerSettings:
-    functions = [run_agent, func(send_email, max_tries=5), send_password_reset]
+    functions = [
+        run_agent,
+        func(send_email, max_tries=5),
+        send_password_reset,
+        check_mcp_server,
+        try_mcp_tool,
+    ]
     on_startup = startup
     on_shutdown = shutdown
     redis_settings = RedisSettings.from_dsn(get_settings().redis_url)

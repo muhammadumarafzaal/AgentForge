@@ -68,6 +68,9 @@ jobs:
   e2e:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    env:
+      MCP_ALLOWED_HOSTS: mcp-demo:8722
+      E2E_MCP_URL: http://mcp-demo:8722/mcp
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -80,7 +83,8 @@ jobs:
       - name: Start the application
         run: |
           python3 scripts/bootstrap_env.py
-          docker compose --profile app up -d --build --wait
+          docker compose --profile app build
+          docker compose --profile app --profile demo up -d --wait
       - name: Install the test runner
         working-directory: apps/web
         run: |
@@ -96,7 +100,7 @@ jobs:
         run: npm run test:e2e
       - name: Service logs
         if: failure()
-        run: docker compose --profile app logs --tail 200
+        run: docker compose --profile app --profile demo logs --tail 200
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:

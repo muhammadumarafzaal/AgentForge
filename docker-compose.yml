@@ -18,6 +18,8 @@ x-api: &api
     JWT_SECRET: ${JWT_SECRET}
     CREDENTIAL_ENCRYPTION_KEY: ${CREDENTIAL_ENCRYPTION_KEY}
     OLLAMA_ALLOWED_HOSTS: ${OLLAMA_ALLOWED_HOSTS:-}
+    MCP_ALLOWED_HOSTS: ${MCP_ALLOWED_HOSTS:-}
+    MCP_STDIO_SERVERS: ${MCP_STDIO_SERVERS:-{}}
     SMTP_HOST: ${SMTP_HOST:-}
     SMTP_PORT: ${SMTP_PORT:-587}
     SMTP_SECURITY: ${SMTP_SECURITY:-starttls}
@@ -114,6 +116,26 @@ services:
       interval: 5s
       timeout: 5s
       retries: 12
+
+  # For trying the MCP registry. Register it as http://mcp-demo:8722/mcp after setting
+  # MCP_ALLOWED_HOSTS=mcp-demo:8722.
+  mcp-demo:
+    image: agentforge-api
+    profiles: [demo]
+    command: ["python", "/demo/server.py", "--host", "0.0.0.0", "--port", "8722"]
+    ports:
+      - "127.0.0.1:8722:8722"
+    volumes:
+      - ./examples/mcp-demo-server:/demo:ro
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8722/healthz', timeout=3)
+      interval: 3s
+      timeout: 3s
+      retries: 20
 
 volumes:
   postgres-data:

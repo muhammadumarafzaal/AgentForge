@@ -34,7 +34,10 @@ Redis are bound to `127.0.0.1` and the API is not published at all: the web cont
 6. **Client addresses.** Rate limits use the visitor's address from `X-Forwarded-For`. Set
    `FORWARDED_ALLOW_IPS` on the API to the addresses of your own proxies only. If it is too narrow, all
    visitors share one limit. If it is too wide, a visitor can fake their address.
-7. **Web image.** The API address is fixed when the image is built:
+7. **MCP servers.** Leave `MCP_ALLOWED_HOSTS` empty unless a trusted server runs on your private network. Every
+   organization can use every entry of `MCP_STDIO_SERVERS`, and the worker starts those programs itself, so
+   list only programs that are safe to share. Do not run the demo server in production.
+8. **Web image.** The API address is fixed when the image is built:
    `docker build --build-arg API_INTERNAL_URL=http://api.internal:8000 apps/web`.
 
 ## Health

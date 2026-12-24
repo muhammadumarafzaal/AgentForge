@@ -20,9 +20,17 @@ from agentforge.api.schemas import (
 from agentforge.core.errors import Conflict, NotFound, Unprocessable
 from agentforge.core.permissions import Permission
 from agentforge.execution.config import AgentConfig
+from agentforge.execution.mcp.calls import usable_tools
 from agentforge.execution.tools import BUILTIN_TOOLS
 from agentforge.gateway.types import CAPABILITIES
-from agentforge.models import Agent, AgentVersion, CatalogModel, ModelProviderConfig, Project
+from agentforge.models import (
+    Agent,
+    AgentVersion,
+    CatalogModel,
+    McpTool,
+    ModelProviderConfig,
+    Project,
+)
 from agentforge.services.access import get_project, visible_projects
 from agentforge.services.audit import record_audit
 
@@ -111,6 +119,19 @@ async def _check_models(ctx: OrgContext, config: AgentConfig) -> None:
                 )
 
 
+async def _check_mcp_tools(ctx: OrgContext, project_id: UUID, config: AgentConfig) -> None:
+    if not config.mcp_tools:
+        return
+    usable = usable_tools(ctx.org_id, project_id).with_only_columns(McpTool.id)
+    found = set(await ctx.session.scalars(usable.where(McpTool.id.in_(config.mcp_tools))))
+    if missing := len(set(config.mcp_tools) - found):
+        raise Unprocessable(
+            f"{missing} of the attached MCP tools cannot be used in this project. Remove them, or"
+            " ask an administrator to enable them.",
+            code="mcp_tool_unavailable",
+        )
+
+
 def _audit(ctx: OrgContext, action: str, agent_id: UUID, **details: object) -> None:
     record_audit(
         ctx.session,
@@ -180,6 +201,7 @@ async def list_agents(
 async def create_agent(body: AgentIn, ctx: WriteCtx) -> AgentOut:
     await get_project(ctx, body.project_id, active=True)
     await _check_models(ctx, body.config)
+    await _check_mcp_tools(ctx, body.project_id, body.config)
     agent = Agent(
         id=uuid4(),
         organization_id=ctx.org_id,
@@ -250,6 +272,7 @@ async def save_version(agent_id: UUID, body: VersionIn, ctx: WriteCtx) -> Versio
     if agent.archived_at is not None:
         raise Conflict("Restore this agent before editing it.", code="archived")
     await _check_models(ctx, body.config)
+    await _check_mcp_tools(ctx, agent.project_id, body.config)
     number = (await latest_version(ctx, agent_id)).number + 1
     version = _version(ctx, agent_id, number, body)
     ctx.session.add(version)

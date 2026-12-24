@@ -24,6 +24,11 @@ erDiagram
   users o|--o{ audit_logs : actor_id
   users ||--o{ auth_sessions : user_id
   users o|--o{ invitations : invited_by
+  users o|--o{ mcp_servers : created_by
+  projects ||--o{ mcp_tool_permissions : project_id
+  mcp_tools ||--o{ mcp_tool_permissions : tool_id
+  users o|--o{ mcp_tools : reviewed_by
+  mcp_servers ||--o{ mcp_tools : server_id
   model_providers ||--o{ model_catalog : provider_id
   agent_runs ||--o{ model_invocations : run_id
   users ||--o{ organization_members : user_id
@@ -129,6 +134,68 @@ erDiagram
 | expires_at | TIMESTAMP WITH TIME ZONE |  |  |
 | accepted_at | TIMESTAMP WITH TIME ZONE | yes |  |
 | revoked_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| organization_id | UUID |  | organizations |
+| id | UUID |  |  |
+| created_at | TIMESTAMP WITH TIME ZONE |  |  |
+
+### mcp_servers
+
+| Column | Type | Null | References |
+| --- | --- | --- | --- |
+| name | VARCHAR(120) |  |  |
+| slug | VARCHAR(40) |  |  |
+| transport | VARCHAR(32) |  |  |
+| url | VARCHAR(500) | yes |  |
+| stdio_id | VARCHAR(100) | yes |  |
+| auth_header | VARCHAR(100) | yes |  |
+| encrypted_auth_value | BYTEA | yes |  |
+| enabled | BOOLEAN |  |  |
+| health | VARCHAR(32) |  |  |
+| health_message | VARCHAR(500) | yes |  |
+| health_checked_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| check_requested_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| protocol_version | VARCHAR(20) | yes |  |
+| server_name | VARCHAR(200) | yes |  |
+| server_version | VARCHAR(100) | yes |  |
+| last_discovered_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| skipped_tools | JSONB |  |  |
+| created_by | UUID | yes | users |
+| organization_id | UUID |  | organizations |
+| updated_at | TIMESTAMP WITH TIME ZONE |  |  |
+| id | UUID |  |  |
+| created_at | TIMESTAMP WITH TIME ZONE |  |  |
+
+### mcp_tool_permissions
+
+| Column | Type | Null | References |
+| --- | --- | --- | --- |
+| tool_id | UUID |  | mcp_tools |
+| project_id | UUID |  | projects |
+| organization_id | UUID |  | organizations |
+| id | UUID |  |  |
+| created_at | TIMESTAMP WITH TIME ZONE |  |  |
+
+### mcp_tools
+
+| Column | Type | Null | References |
+| --- | --- | --- | --- |
+| server_id | UUID |  | mcp_servers |
+| name | VARCHAR(128) |  |  |
+| model_name | VARCHAR(64) |  |  |
+| description | TEXT |  |  |
+| input_schema | JSONB |  |  |
+| untrusted_annotations | JSONB |  |  |
+| schema_hash | VARCHAR(64) |  |  |
+| enabled | BOOLEAN |  |  |
+| policy | VARCHAR(32) |  |  |
+| reviewed_definition | JSONB | yes |  |
+| reviewed_hash | VARCHAR(64) | yes |  |
+| reviewed_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| reviewed_by | UUID | yes | users |
+| restricted | BOOLEAN |  |  |
+| first_seen_at | TIMESTAMP WITH TIME ZONE |  |  |
+| last_seen_at | TIMESTAMP WITH TIME ZONE |  |  |
+| stale | BOOLEAN |  |  |
 | organization_id | UUID |  | organizations |
 | id | UUID |  |  |
 | created_at | TIMESTAMP WITH TIME ZONE |  |  |

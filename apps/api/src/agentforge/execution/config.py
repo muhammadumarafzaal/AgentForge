@@ -57,12 +57,14 @@ class AgentConfig(Strict):
     model: ModelSettings
     tools: list[str] = Field(default=[], max_length=50)
     output_schema: Annotated[dict[str, Any], AfterValidator(check_output_schema)] | None = None
+    # Ids of MCP tools. Whether they may be used is checked again when the agent runs.
+    mcp_tools: list[UUID] = Field(default=[], max_length=50)
     limits: Limits = Limits()
     retry: RetryPolicy = RetryPolicy()
 
     @model_validator(mode="after")
     def _known_unique_tools(self) -> "AgentConfig":
-        if len(set(self.tools)) != len(self.tools):
+        if len({*self.tools, *self.mcp_tools}) != len(self.tools) + len(self.mcp_tools):
             raise ValueError("Each tool can be attached only once")
         if unknown := sorted(set(self.tools) - set(BUILTIN_TOOLS)):
             raise ValueError(f"Unknown tools: {', '.join(unknown)}")

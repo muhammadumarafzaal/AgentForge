@@ -4,10 +4,19 @@ from typing import Literal
 from urllib.parse import quote
 
 from cryptography.fernet import Fernet
-from pydantic import SecretStr, field_validator, model_validator
+from pydantic import BaseModel, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[5]
+
+
+class McpStdioServer(BaseModel):
+    """A local program that organizations may use as an MCP server. They only ever see its id."""
+
+    description: str = ""
+    command: str
+    args: list[str] = []
+    env: dict[str, SecretStr] = {}
 
 
 class Settings(BaseSettings):
@@ -33,6 +42,11 @@ class Settings(BaseSettings):
 
     # Comma-separated host:port values that organizations may use as an Ollama server.
     ollama_allowed_hosts: str = ""
+
+    # Comma-separated host:port values that MCP servers may use over HTTP or a private network.
+    mcp_allowed_hosts: str = ""
+    # JSON object from an id to the program that the worker starts for it.
+    mcp_stdio_servers: dict[str, McpStdioServer] = {}
 
     web_origin: str = "http://localhost:3000"
 

@@ -12,6 +12,7 @@ flowchart LR
   R -->|job| X[Execution worker]
   X -->|LangGraph run| G[Model gateway]
   G --> L[OpenAI / Anthropic / Gemini / Ollama / mock]
+  X -->|tools| M[MCP servers]
   X -->|run, traces, usage| P
   X -->|run events| R
   R -->|SSE| A
@@ -41,12 +42,21 @@ Isolation has two independent layers.
 A missing `WHERE` clause therefore fails closed. Composite foreign keys that include
 `organization_id` stop a row in one tenant from referencing a row in another.
 
+## Tools
+
+Every kind of tool is a source in `execution/toolbox.py` that turns an agent version into callable tools for one
+run. The model only names a tool. Whether it runs is decided by code at the time of the call.
+
+MCP servers are contacted only by the worker, for discovery, trial calls and runs. The API stores a request and
+the browser polls for the result, so a slow server never holds an API connection. A server that fails
+repeatedly is paused for a short time.
+
 ## Decisions
 
 | Decision | Reason |
 | --- | --- |
 | Own provider adapters, not LiteLLM | Four providers are in scope. Thin adapters keep capability differences explicit and keep credentials out of a third-party layer's logging. Anthropic goes through its official SDK, the others through `httpx`. |
 | arq on Redis for jobs | Redis is already required for streaming and rate limits. Run state lives in PostgreSQL, so the queue can be replaced. |
-| Agent versions are append-only | Runs, evaluations and deployments must refer to configuration that cannot change. the application role has no UPDATE or DELETE privilege on them. |
+| Agent versions are append-only | Runs, evaluations and deployments must refer to configuration that cannot change. The application role has no UPDATE or DELETE privilege on them. |
 | Cookie sessions through a same-origin proxy | Tokens stay in `httpOnly` cookies, out of reach of scripts, and no CORS setup is needed. |
 | Mock provider is a separate provider type | Mock output is stored and shown as mock. It is never a silent fallback for a real provider. |

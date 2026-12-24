@@ -43,7 +43,7 @@ export function Configure({ agent, version }: { agent: Agent; version: AgentVers
   return (
     <form noValidate onSubmit={form.handleSubmit((values) => save.mutate(values))}>
       <fieldset disabled={readOnly}>
-        <ConfigFields form={form} />
+        <ConfigFields form={form} projectId={agent.project_id} />
       </fieldset>
       {!readOnly && (
         <div className="sticky bottom-0 mt-8 flex flex-wrap items-center gap-3 border-t bg-background py-4">

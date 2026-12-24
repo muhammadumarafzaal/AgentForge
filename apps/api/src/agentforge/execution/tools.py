@@ -1,14 +1,19 @@
 """Built-in tools. They are pure functions with no access to the network, files or a shell."""
 
 import ast
+import itertools
+import json
 import operator
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from jsonschema import Draft202012Validator
+from jsonschema.validators import extend, validator_for
+from referencing import Registry
+from referencing.exceptions import Unresolvable
 
 from agentforge.gateway.types import ToolSpec
 
@@ -113,10 +118,54 @@ BUILTIN_TOOLS: dict[str, BuiltinTool] = {
 }
 
 
+_MAX_VALIDATION_STEPS = 10_000
+# Python's regular expressions can run for hours on a hostile pattern and block the whole worker, so
+# they are never evaluated here. The tool still receives the arguments and applies its own rules.
+_UNCHECKED = frozenset(
+    {"pattern", "patternProperties", "unevaluatedItems", "unevaluatedProperties"}
+)
+# With patterns left out, these could reject arguments that are valid.
+_DEPEND_ON_PATTERNS = frozenset({"not", "if", "oneOf", "contains"})
+
+
+def schema_dialect(schema: dict[str, Any]) -> Any:
+    known = isinstance(schema.get("$schema"), str)
+    return validator_for(schema, default=Draft202012Validator) if known else Draft202012Validator
+
+
+def _errors(schema: dict[str, Any], arguments: dict[str, Any]) -> Iterator[Any]:
+    """Validate with a schema that may be hostile: bounded work, and no references are fetched."""
+    dialect = schema_dialect(schema)
+    steps = itertools.count()
+    has_patterns = '"pattern' in json.dumps(schema)
+    unchecked = _UNCHECKED | _DEPEND_ON_PATTERNS if has_patterns else _UNCHECKED
+
+    def rule(keyword: str, check: Callable[..., Any]) -> Callable[..., Any]:
+        def run(validator: Any, value: Any, instance: Any, parent: dict[str, Any]) -> Any:
+            if next(steps) > _MAX_VALIDATION_STEPS:
+                raise ToolError("The schema of this tool is too complex to check the arguments.")
+            if keyword in unchecked:
+                return ()
+            if keyword == "additionalProperties" and "patternProperties" in parent:
+                # jsonschema would evaluate the patterns to find out what is additional.
+                return ()
+            return check(validator, value, instance, parent)
+
+        return run
+
+    rules = {keyword: rule(keyword, check) for keyword, check in dialect.VALIDATORS.items()}
+    # With "$schema" present, jsonschema would switch back to its own unbounded validator.
+    schema = {key: value for key, value in schema.items() if key != "$schema"}
+    return extend(dialect, rules)(schema, registry=Registry()).iter_errors(arguments)
+
+
 def validate_arguments(spec: ToolSpec, arguments: dict[str, Any] | None) -> dict[str, Any]:
     if arguments is None:
         raise ToolError("The arguments are not a valid JSON object.")
-    error = next(iter(Draft202012Validator(spec.parameters).iter_errors(arguments)), None)
+    try:
+        error = next(_errors(spec.parameters, arguments), None)
+    except (Unresolvable, RecursionError):
+        raise ToolError("The schema of this tool cannot be evaluated.") from None
     if error is not None:
         raise ToolError(f"Invalid arguments: {error.message[:300]}")
     return arguments

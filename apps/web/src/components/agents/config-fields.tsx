@@ -5,6 +5,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { Controller, useWatch, type UseFormReturn } from "react-hook-form";
 
+import { AttachedMcpTools } from "@/components/mcp/attached-tools";
 import { Picker } from "@/components/picker";
 import { TextField } from "@/components/text-field";
 import { Button } from "@/components/ui/button";
@@ -48,7 +49,9 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 export function ConfigFields<T extends ConfigForm>({
   form: typedForm,
+  projectId,
 }: {
+  projectId: string;
   form: UseFormReturn<T, unknown, T>;
 }) {
   // Callers may add fields of their own; this component only touches the configuration.
@@ -242,6 +245,18 @@ export function ConfigFields<T extends ConfigForm>({
                 </Field>
               ))}
             </div>
+          )}
+        />
+        <Controller
+          control={form.control}
+          name="mcp_tools"
+          render={({ field, fieldState }) => (
+            <AttachedMcpTools
+              projectId={projectId}
+              value={field.value}
+              error={fieldState.error?.message}
+              onChange={field.onChange}
+            />
           )}
         />
       </Section>

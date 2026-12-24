@@ -34,8 +34,8 @@ Two tables have no row-level security, because they are read before the caller i
 
 ## Secrets
 
-- Provider keys are encrypted at rest with `CREDENTIAL_ENCRYPTION_KEY` (Fernet). The API returns only the
-  last four characters, and the browser never receives a key.
+- Provider keys and MCP server credentials are encrypted at rest with `CREDENTIAL_ENCRYPTION_KEY` (Fernet).
+  The API returns at most the last four characters of a provider key, and never a stored credential.
 - Log events, stored tool arguments and tool output pass through a redaction filter. Redaction works on
   known field names and key formats. It is a safety net and does not make it safe to paste secrets into
   prompts.
@@ -53,10 +53,32 @@ Two tables have no row-level security, because they are read before the caller i
 - Tool output is data. It goes back to the model as a tool result and never changes permissions.
 - Runs are bounded by steps, tokens and time.
 
+## MCP servers
+
+An MCP server is code that someone else controls, so nothing it says is trusted.
+
+- A discovered tool is disabled until a person with the `mcp:manage` permission reviews its exact definition.
+  If the server changes the definition later, the tool is disabled again and the change is shown.
+- The initial policy of a tool is that every call needs an approval. A tool can be limited to some projects.
+- Every call checks again that the tool is enabled, reviewed and permitted for the project, whatever the
+  saved agent version says.
+- What a server claims about its tools, such as "read only", is shown but never decides anything.
+- Definitions with invisible characters, external references or excessive size are refused. Argument schemas
+  are evaluated with a bounded amount of work, and their regular expressions are not evaluated.
+- Changing a server's address requires its credential to be entered again, so a stored credential is never
+  sent to a new host. Credentials are removed from tool output and error messages.
+- Local (stdio) servers come only from the operator's `MCP_STDIO_SERVERS` setting. Organizations never supply
+  a command.
+
 ## Outbound requests
 
 The addresses of hosted providers are fixed in code. An organization can only register an Ollama server
 whose `host:port` is listed in `OLLAMA_ALLOWED_HOSTS`. Leave that setting empty in a shared deployment.
+
+MCP servers may have any public `https` address. Private, loopback, link-local and cloud metadata addresses
+are refused. The check applies to the address that is actually connected to, on every connection and
+redirect, so DNS cannot be used to get around it. Response size and time are limited. Exceptions need an
+entry in `MCP_ALLOWED_HOSTS`.
 
 ## Known limitations
 

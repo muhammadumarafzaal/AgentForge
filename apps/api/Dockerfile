@@ -17,5 +17,6 @@ COPY --from=build /srv /srv
 ENV PATH="/srv/apps/api/.venv/bin:$PATH" PYTHONUNBUFFERED=1
 USER agentforge
 EXPOSE 8000
+# Connections stay open longer than the web server reuses them, so none closes under a request.
 # The worker and the migrations run from this image with a different command.
-CMD ["uvicorn", "agentforge.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log", "--timeout-graceful-shutdown", "20"]
+CMD ["uvicorn", "agentforge.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log", "--timeout-keep-alive", "75", "--timeout-graceful-shutdown", "20"]

@@ -28,10 +28,14 @@ including errors and delays. It makes agent behaviour testable without a network
 tested against recorded wire formats. No automated test calls a real provider, so a passing suite does not
 prove that a provider accepts our requests today.
 
+MCP tests start the demo server in `examples/mcp-demo-server` and talk to it over HTTP and stdio.
+
 ## Browser tests
 
 ```bash
-docker compose --profile app up -d --build --wait
+export MCP_ALLOWED_HOSTS=mcp-demo:8722 E2E_MCP_URL=http://mcp-demo:8722/mcp
+docker compose --profile app build
+docker compose --profile app --profile demo up -d --wait
 cd apps/web
 npx playwright install chromium        # once, or set E2E_BROWSER=chrome to use an installed Chrome
 npm run test:e2e

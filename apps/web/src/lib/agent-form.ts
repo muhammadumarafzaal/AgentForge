@@ -33,6 +33,7 @@ export const configSchema = z.object({
   effort: z.enum(["default", "low", "medium", "high", "xhigh", "max"]),
   tools: z.array(z.string()),
   output_schema: jsonObjectOrEmpty,
+  mcp_tools: z.array(z.string()).max(50, "Attach at most 50 MCP tools."),
   max_iterations: integer(1, 50),
   timeout_seconds: integer(5, 900),
   max_total_tokens: integer(100, 5_000_000),
@@ -61,6 +62,7 @@ export const defaultConfig: ConfigForm = {
   effort: "default",
   tools: [],
   output_schema: "",
+  mcp_tools: [],
   max_iterations: 8,
   timeout_seconds: 120,
   max_total_tokens: 100_000,
@@ -80,6 +82,7 @@ export function toForm(config: AgentConfig): ConfigForm {
     effort: model.effort ?? "default",
     tools: config.tools,
     output_schema: config.output_schema ? JSON.stringify(config.output_schema, null, 2) : "",
+    mcp_tools: config.mcp_tools,
     ...limits,
     ...retry,
   };
@@ -98,6 +101,7 @@ export function toConfig(form: ConfigForm, supports: { temperature: boolean; eff
     },
     tools: form.tools,
     output_schema: form.output_schema.trim() ? JSON.parse(form.output_schema) : null,
+    mcp_tools: form.mcp_tools,
     limits: {
       max_iterations: form.max_iterations,
       timeout_seconds: form.timeout_seconds,

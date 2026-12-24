@@ -22,6 +22,7 @@ apps/web
   src/components/        shared and feature components, ui/ holds the primitives
   src/lib/               API client, event stream, form mapping
 infra/postgres           creates the restricted database role
+examples/mcp-demo-server MCP server with well-behaved and hostile tools
 ```
 
 ## How a run works
@@ -55,6 +56,19 @@ The mock provider calls no model. It repeats the input, labelled as mock output.
 
 For a free local model, run Ollama and connect it under **Integrations**. Its address must be listed in
 `OLLAMA_ALLOWED_HOSTS`.
+
+## Trying MCP
+
+The demo server offers tools that behave well and tools that do not. Set `MCP_ALLOWED_HOSTS=127.0.0.1:8722` in
+`.env`, restart the API and the worker, and start it from `apps/api`:
+
+```bash
+uv run python ../../examples/mcp-demo-server/server.py --port 8722
+```
+
+Register `http://127.0.0.1:8722/mcp` under **MCP Registry**. When everything runs in containers, set
+`MCP_ALLOWED_HOSTS=mcp-demo:8722`, start `docker compose --profile app --profile demo up -d --wait` and register
+`http://mcp-demo:8722/mcp`.
 
 ## Troubleshooting
 

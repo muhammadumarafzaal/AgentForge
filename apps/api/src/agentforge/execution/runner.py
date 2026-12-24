@@ -174,7 +174,10 @@ class RunExecutor:
                 state, {"recursion_limit": config.limits.max_iterations * 2 + 5}
             )
         finally:
-            await router.aclose()
+            try:
+                await context.resources.aclose()
+            finally:
+                await router.aclose()
         return result["messages"][-1].content
 
     async def _on_text(self, text: str) -> None:
