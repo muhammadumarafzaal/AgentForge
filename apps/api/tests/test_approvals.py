@@ -1,3 +1,4 @@
+import asyncio
 import json
 from uuid import UUID
 
@@ -181,7 +182,7 @@ async def test_only_owners_and_admins_decide(owner, join, signup, fake):
     developer, admin = await join(owner, "developer"), await join(owner, "admin")
     assert (await developer.client.get(f"/approvals/{request['id']}")).status_code == 200
     denied = await decide(developer, request["id"])
-    assert (denied.status_code, denied.json()["error"]["code"]) == (403, "permission_denied")
+    assert (denied.status_code, denied.json()["error"]["code"]) == (403, "forbidden")
     stranger = await signup("Stranger")
     assert (await stranger.client.get(f"/approvals/{request['id']}")).status_code == 404
     assert (await decide(stranger, request["id"])).status_code == 404
@@ -196,6 +197,18 @@ async def test_a_decision_is_final(owner, fake):
     again = await decide(owner, request["id"], approved=True)
     assert (again.status_code, again.json()["error"]["code"]) == (409, "already_decided")
     assert (await _get(owner, f"/approvals/{request['id']}"))["status"] == "rejected"
+
+
+async def test_only_one_of_two_simultaneous_decisions_counts(owner, join, fake):
+    await execute(owner, GUARDED, {"q": "1"})
+    [request] = await pending(owner)
+    admin = await join(owner, "admin")
+    responses = await asyncio.gather(
+        decide(owner, request["id"], approved=True), decide(admin, request["id"], approved=False)
+    )
+    assert sorted(response.status_code for response in responses) == [200, 409]
+    [winner] = [response.json() for response in responses if response.status_code == 200]
+    assert (await _get(owner, f"/approvals/{request['id']}"))["status"] == winner["status"]
 
 
 async def test_an_expired_request_cannot_be_approved(owner, fake):
@@ -384,7 +397,7 @@ async def test_limits_hold_across_a_pause(owner, guarded):
     run, request, provider = await _paused(owner, says("Done"), limits=limits)
     await decide(owner, request["id"])
     done = await resume_agent(owner, run["id"], request["id"], provider)
-    assert (done["status"], done["error_code"]) == ("failed", "max_iterations")
+    assert (done["status"], done["error_code"]) == ("failed", "iteration_limit")
     assert len(provider.requests) == 1
 
 
@@ -443,7 +456,7 @@ async def test_an_agent_inside_a_workflow_pauses_and_continues_both(owner, guard
     run = await execute(owner, definition, None, provider)
     assert run["status"] == "waiting_approval"
     agent_run = run["node_executions"][-1]["agent_run_id"]
-    [request] = await pending(owner)
+    [request] = await pending(owner, workflow_run_id=run["id"])
     assert request["agent_run_id"] == agent_run
     await decide(owner, request["id"])
     # The workflow goes on only after its agent run has ended.

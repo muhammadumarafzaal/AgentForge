@@ -388,7 +388,7 @@ async def test_a_failing_agent_fails_its_node(owner):
     )
     denied = ScriptedProvider(ProviderError(ErrorKind.AUTH, "Bad key"))
     run = await execute(owner, definition, None, denied)
-    assert (run["status"], run["error_code"]) == ("failed", "auth"), run
+    assert (run["status"], run["error_code"]) == ("failed", "provider_auth"), run
 
 
 async def test_payloads_are_redacted_and_limited_but_passed_on_whole(owner):

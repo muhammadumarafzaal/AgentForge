@@ -11,7 +11,15 @@ from agentforge.api.schemas import Page
 from agentforge.api.workflow_schemas import ApprovalOut, DecisionIn
 from agentforge.core.errors import NotFound
 from agentforge.core.permissions import Permission
-from agentforge.models import Approval, ApprovalKind, ApprovalStatus, Project, User
+from agentforge.models import (
+    AgentRun,
+    Approval,
+    ApprovalKind,
+    ApprovalStatus,
+    NodeExecution,
+    Project,
+    User,
+)
 from agentforge.services.access import visible_projects
 from agentforge.services.approvals import decide
 
@@ -80,11 +88,20 @@ async def list_approvals(
         query = query.where((Approval.status == status) | overdue)
     elif status:
         query = query.where(Approval.status == status, ~overdue)
+    if workflow_run_id:
+        # Also what the agents of the workflow ask for.
+        agent_runs = (
+            select(AgentRun.id)
+            .join(NodeExecution, NodeExecution.id == AgentRun.node_execution_id)
+            .where(NodeExecution.run_id == workflow_run_id)
+        )
+        query = query.where(
+            (Approval.workflow_run_id == workflow_run_id) | Approval.agent_run_id.in_(agent_runs)
+        )
     for column, value in (
         (Approval.kind, kind),
         (Approval.project_id, project_id),
         (Approval.agent_run_id, agent_run_id),
-        (Approval.workflow_run_id, workflow_run_id),
     ):
         if value is not None:
             query = query.where(column == value)

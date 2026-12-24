@@ -100,8 +100,9 @@ def _reach(starts: Collection[str], neighbours: Mapping[str, Sequence[str]]) -> 
 
 
 def _messages(error: ValidationError, *, skip: int = 0) -> Iterator[tuple[str, str]]:
-    for item in error.errors(include_url=False, include_input=False):
-        yield ".".join(str(part) for part in item["loc"][skip:]), item["msg"]
+    for item in error.errors(include_url=False):
+        message = "This is required." if item["input"] in ("", []) else item["msg"]
+        yield ".".join(str(part) for part in item["loc"][skip:]), message
 
 
 def _read(raw: object) -> tuple[Graph | None, list[Problem]]:
