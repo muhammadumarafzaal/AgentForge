@@ -16,11 +16,23 @@ A multi-tenant platform for building, running, evaluating and deploying AI agent
 
 ## Quick start
 
-Requirements: Docker, Python 3.12, [uv](https://docs.astral.sh/uv/), Node.js 22.
+To try it, you need Docker and Python.
 
 ```bash
 python scripts/bootstrap_env.py        # writes .env with generated secrets
-docker compose up -d --wait            # PostgreSQL and Redis
+docker compose --profile app up -d --build --wait
+```
+
+Open http://localhost:3000 and create an account. No model provider key is needed: the built-in **mock**
+provider returns clearly labelled canned output.
+
+## Development
+
+Requirements: Docker, Python 3.12, [uv](https://docs.astral.sh/uv/), Node.js 22.
+
+```bash
+python scripts/bootstrap_env.py
+docker compose up -d --wait            # PostgreSQL and Redis only
 
 cd apps/api
 uv sync
@@ -33,11 +45,14 @@ npm ci
 npm run dev                            # http://localhost:3000
 ```
 
-No model provider key is needed to try it: the built-in **mock** provider returns clearly labelled
-canned output.
-
 ## Documentation
 
 - [Architecture](docs/ARCHITECTURE.md)
+- [Development guide](docs/DEVELOPMENT_GUIDE.md)
+- [Database schema](docs/DATABASE_SCHEMA.md)
+- [Testing guide](docs/TESTING_GUIDE.md)
+- [Deployment guide](docs/DEPLOYMENT_GUIDE.md)
+- [Security](SECURITY.md)
+- [Contributing](CONTRIBUTING.md)
 - [Project status](PROJECT_STATUS.md)
 - [Roadmap](ROADMAP.md)
