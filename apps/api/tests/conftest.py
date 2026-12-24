@@ -1,0 +1,172 @@
+"""Test harness.
+
+Each pytest-xdist worker gets its own database and Redis index, so suites run in parallel without
+sharing state. The database is created and migrated by the owner role; the application under test
+connects as the restricted role, exactly as in production.
+"""
+
+import asyncio
+import os
+import subprocess
+import sys
+from collections.abc import AsyncIterator, Awaitable, Callable
+from dataclasses import dataclass
+from pathlib import Path
+from uuid import UUID, uuid4
+
+import asyncpg
+import pytest
+from dotenv import dotenv_values
+
+API_ROOT = Path(__file__).resolve().parent.parent
+WORKER = os.environ.get("PYTEST_XDIST_WORKER", "main")
+WORKER_INDEX = int(WORKER.removeprefix("gw")) if WORKER.startswith("gw") else 0
+
+for key, value in dotenv_values(API_ROOT.parent.parent / ".env").items():
+    if value is not None:
+        os.environ.setdefault(key, value)
+os.environ["ENVIRONMENT"] = "test"
+os.environ["POSTGRES_DB"] = f"agentforge_test_{WORKER}"
+os.environ["REDIS_URL"] = os.environ["REDIS_URL"].rsplit("/", 1)[0] + f"/{WORKER_INDEX + 5}"
+
+import httpx  # noqa: E402
+from argon2 import PasswordHasher  # noqa: E402
+
+from agentforge.core import security  # noqa: E402
+from agentforge.core.config import get_settings  # noqa: E402
+from agentforge.core.db import get_engine  # noqa: E402
+from agentforge.core.redis import get_redis  # noqa: E402
+from agentforge.main import create_app  # noqa: E402
+
+PASSWORD = "correct-horse-battery"
+
+# Same algorithm with a minimal work factor: the default cost dominates test time.
+security._hasher = PasswordHasher(time_cost=1, memory_cost=64, parallelism=1)
+
+
+async def _recreate_database() -> None:
+    settings = get_settings()
+    connection = await asyncpg.connect(
+        host=settings.postgres_host,
+        port=settings.postgres_port,
+        user=settings.postgres_owner_user,
+        password=settings.postgres_owner_password.get_secret_value(),
+        database="postgres",
+    )
+    try:
+        await connection.execute(f'DROP DATABASE IF EXISTS "{settings.postgres_db}" WITH (FORCE)')
+        await connection.execute(f'CREATE DATABASE "{settings.postgres_db}"')
+    finally:
+        await connection.close()
+    connection = await owner_connection()
+    try:
+        await connection.execute("CREATE EXTENSION vector; CREATE EXTENSION pg_trgm;")
+    finally:
+        await connection.close()
+
+
+async def owner_connection() -> asyncpg.Connection:
+    return await asyncpg.connect(get_settings().owner_dsn.replace("+asyncpg", ""))
+
+
+@pytest.fixture(scope="session", autouse=True)
+def database() -> None:
+    asyncio.run(_recreate_database())
+    subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=API_ROOT, check=True)
+
+
+@pytest.fixture(scope="session", autouse=True)
+async def _connections(database: None) -> AsyncIterator[None]:
+    await get_redis().flushdb()
+    yield
+    await get_engine().dispose()
+    await get_redis().aclose()
+
+
+@pytest.fixture(autouse=True)
+async def _reset_rate_limits(_connections: None) -> None:
+    redis = get_redis()
+    keys = [key async for key in redis.scan_iter("ratelimit:*")]
+    if keys:
+        await redis.delete(*keys)
+
+
+@pytest.fixture(scope="session")
+def app():
+    return create_app()
+
+
+def make_client(app) -> httpx.AsyncClient:
+    return httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app, raise_app_exceptions=False),
+        base_url="http://test/api/v1",
+        headers={"X-AgentForge-Client": "tests"},
+    )
+
+
+@dataclass
+class Account:
+    client: httpx.AsyncClient
+    user_id: UUID
+    org_id: UUID
+    email: str
+
+
+@pytest.fixture
+async def signup(app) -> AsyncIterator[Callable[..., Awaitable[Account]]]:
+    clients: list[httpx.AsyncClient] = []
+
+    async def _signup(name: str = "Ada") -> Account:
+        client = make_client(app)
+        clients.append(client)
+        email = f"{uuid4().hex[:12]}@example.com"
+        response = await client.post(
+            "/auth/register", json={"email": email, "name": name, "password": PASSWORD}
+        )
+        assert response.status_code == 201, response.text
+        body = response.json()
+        org_id = body["memberships"][0]["organization_id"]
+        client.headers["X-Organization-Id"] = org_id
+        return Account(client, UUID(body["user"]["id"]), UUID(org_id), email)
+
+    yield _signup
+    for client in clients:
+        await client.aclose()
+
+
+@pytest.fixture
+async def owner(signup) -> Account:
+    return await signup("Owner")
+
+
+@pytest.fixture
+def join(signup):
+    """Add a new user to an existing organization with the given role."""
+
+    async def _join(host: Account, role: str) -> Account:
+        guest = await signup(role)
+        created = await host.client.post(
+            "/organizations/current/invitations", json={"email": guest.email, "role": role}
+        )
+        assert created.status_code == 201, created.text
+        token = created.json()["accept_url"].split("#")[1]
+        accepted = await guest.client.post(
+            "/organizations/invitations/accept", json={"token": token}
+        )
+        assert accepted.status_code == 200, accepted.text
+        guest.client.headers["X-Organization-Id"] = str(host.org_id)
+        return Account(guest.client, guest.user_id, host.org_id, guest.email)
+
+    return _join
+
+
+async def default_workspace(account: Account) -> str:
+    return (await account.client.get("/workspaces")).json()[0]["id"]
+
+
+async def create_project(account: Account, name: str = "Support") -> dict:
+    response = await account.client.post(
+        "/projects", json={"workspace_id": await default_workspace(account), "name": name}
+    )
+    assert response.status_code == 201, response.text
+    return response.json()
