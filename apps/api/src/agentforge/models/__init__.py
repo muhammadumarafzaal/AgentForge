@@ -13,6 +13,13 @@ from agentforge.models.agents import (
     ToolExecution,
 )
 from agentforge.models.base import Base, TenantMixin
+from agentforge.models.deployments import (
+    ApiKey,
+    ApiKeyScope,
+    Deployment,
+    DeploymentRevision,
+    DeploymentStatus,
+)
 from agentforge.models.identity import (
     AuditLog,
     AuthSession,
@@ -31,18 +38,33 @@ from agentforge.models.mcp import (
     McpToolPermission,
     McpTransport,
 )
+from agentforge.models.usage import OrganizationPlan, OrganizationQuota, Plan, UsageDay
+from agentforge.models.webhooks import (
+    TEST_EVENT,
+    DeliveryStatus,
+    WebhookDelivery,
+    WebhookEndpoint,
+    WebhookEvent,
+)
 
 __all__ = [
     "TERMINAL_STATUSES",
+    "TEST_EVENT",
     "Agent",
     "AgentRun",
     "AgentVersion",
+    "ApiKey",
+    "ApiKeyScope",
     "ApprovalPolicy",
     "AuditLog",
     "AuthSession",
     "Base",
     "CallStatus",
     "CatalogModel",
+    "DeliveryStatus",
+    "Deployment",
+    "DeploymentRevision",
+    "DeploymentStatus",
     "HealthStatus",
     "Invitation",
     "McpServer",
@@ -53,12 +75,19 @@ __all__ = [
     "ModelProviderConfig",
     "Organization",
     "OrganizationMember",
+    "OrganizationPlan",
+    "OrganizationQuota",
+    "Plan",
     "Project",
     "ProviderCredential",
     "RunStatus",
     "TenantMixin",
     "ToolExecution",
+    "UsageDay",
     "User",
+    "WebhookDelivery",
+    "WebhookEndpoint",
+    "WebhookEvent",
     "Workspace",
     "WorkspaceMember",
 ]

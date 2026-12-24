@@ -137,11 +137,21 @@ class AgentRun(TenantMixin, IdMixin, Base):
     __table_args__ = (
         UniqueConstraint("organization_id", "id"),
         UniqueConstraint("organization_id", "created_by", "idempotency_key"),
+        UniqueConstraint("api_key_id", "idempotency_key"),
         _tenant_fk("project_id", "projects"),
         _tenant_fk("agent_id", "agents"),
         _tenant_fk("agent_version_id", "agent_versions"),
         Index("ix_agent_runs_org_created", "organization_id", "created_at"),
         Index("ix_agent_runs_agent_created", "agent_id", "created_at"),
+        _tenant_fk("deployment_id", "deployments"),
+        _tenant_fk("deployment_revision_id", "deployment_revisions"),
+        _tenant_fk("api_key_id", "api_keys"),
+        Index("ix_agent_runs_deployment_created", "deployment_id", "created_at"),
+        Index(
+            "ix_agent_runs_active",
+            "organization_id",
+            postgresql_where=text("status IN ('queued', 'running')"),
+        ),
     )
 
     project_id: Mapped[UUID] = mapped_column(index=True)
@@ -161,6 +171,10 @@ class AgentRun(TenantMixin, IdMixin, Base):
     # NULL when any call used a model without a known price.
     cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(14, 8))
     idempotency_key: Mapped[str | None] = mapped_column(String(100))
+    # Set when an API key called a deployment. Such a run acts for no person.
+    deployment_id: Mapped[UUID | None]
+    deployment_revision_id: Mapped[UUID | None]
+    api_key_id: Mapped[UUID | None]
     created_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     started_at: Mapped[datetime | None]
     finished_at: Mapped[datetime | None]
