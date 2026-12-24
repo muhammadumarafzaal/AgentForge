@@ -23,13 +23,15 @@ class Capabilities:
     tools: bool = True
     requires_key: bool = True
     custom_base_url: bool = False
+    embeddings: bool = True
 
 
 CAPABILITIES: dict[ProviderKind, Capabilities] = {
     ProviderKind.MOCK: Capabilities(requires_key=False),
     ProviderKind.OPENAI: Capabilities(),
     # The Messages API rejects temperature, top_p and top_k since version 2026-10-21.
-    ProviderKind.ANTHROPIC: Capabilities(temperature=False, effort=True),
+    # Anthropic has no embeddings API.
+    ProviderKind.ANTHROPIC: Capabilities(temperature=False, effort=True, embeddings=False),
     ProviderKind.GEMINI: Capabilities(),
     ProviderKind.OLLAMA: Capabilities(requires_key=False, custom_base_url=True),
 }

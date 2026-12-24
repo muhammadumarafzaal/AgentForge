@@ -181,6 +181,7 @@ class ProviderKindOut(BaseModel):
     effort: bool
     requires_key: bool
     custom_base_url: bool
+    embeddings: bool
 
 
 ApiKey = Annotated[SecretStr, Field(min_length=8, max_length=500)]
@@ -291,6 +292,8 @@ class RunIn(Input):
     agent_id: UUID
     # Omit to run the latest version.
     agent_version_id: UUID | None = None
+    # Continues a conversation, so the agent sees its earlier turns.
+    thread_id: UUID | None = None
     input: Annotated[str, StringConstraints(min_length=1, max_length=100_000)]
 
 
@@ -346,9 +349,28 @@ class ToolExecutionOut(Output):
     started_at: datetime
 
 
+class CitationOut(BaseModel):
+    """A passage the run found. The place is None when the caller may not read the document, or
+    when it was deleted."""
+
+    number: int
+    chunk_id: UUID | None = None
+    knowledge_base_id: UUID | None = None
+    document_id: UUID | None = None
+    document_name: str | None = None
+    page: int | None = None
+    section: str | None = None
+    score: float | None = None
+
+
 class RunOut(RunSummaryOut):
     input: str
     output: str | None
+    thread_id: UUID | None
+    # True when output, tool data and citations are left out, because the run used documents or
+    # personal memory that the caller may not read.
+    output_hidden: bool
+    citations: list[CitationOut] = []
     model_invocations: list[InvocationOut] = []
     tool_executions: list[ToolExecutionOut] = []
 
