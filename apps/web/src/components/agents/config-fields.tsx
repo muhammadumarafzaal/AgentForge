@@ -34,7 +34,7 @@ export function useModelSupport(primary: string) {
   };
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+export function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <fieldset className="grid gap-x-8 gap-y-4 border-t pt-6 first:border-t-0 first:pt-0 lg:grid-cols-[10rem_1fr]">
       <legend className="sr-only">{title}</legend>
@@ -48,8 +48,11 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 export function ConfigFields<T extends ConfigForm>({
   form: typedForm,
+  children,
 }: {
   form: UseFormReturn<T, unknown, T>;
+  /** More sections, shown before the limits. */
+  children?: ReactNode;
 }) {
   // Callers may add fields of their own; this component only touches the configuration.
   const form = typedForm as unknown as UseFormReturn<ConfigForm, unknown, ConfigForm>;
@@ -245,6 +248,8 @@ export function ConfigFields<T extends ConfigForm>({
           )}
         />
       </Section>
+
+      {children}
 
       <Section title="Limits">
         <div className="grid gap-5 sm:grid-cols-2">

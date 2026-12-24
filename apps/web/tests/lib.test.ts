@@ -3,10 +3,11 @@ import { describe, expect, it } from "vitest";
 import { defaultConfig, diffConfigs, toConfig, toForm } from "@/lib/agent-form";
 import type { AgentConfig } from "@/lib/api";
 import { formatCost, formatDuration } from "@/lib/format";
+import { attributesSchema, matchReason, parseAttributes } from "@/lib/knowledge";
 import { safeNext } from "@/lib/navigation";
 
 describe("agent form", () => {
-  const form = { ...defaultConfig, primary: "abc-123::llama3:8b", temperature: 0.5 };
+  const form = { ...defaultConfig, primary: "abc-123::llama3:8b", temperature: 0.5, filter: "team = a=b" };
 
   it("round-trips a configuration, including model names with colons", () => {
     const config = toConfig(form, { temperature: true, effort: false });
@@ -26,6 +27,31 @@ describe("agent form", () => {
       { path: "limits.b", before: "2", after: "3" },
       { path: "prompt", before: "Empty", after: "Hi" },
     ]);
+  });
+});
+
+describe("knowledge", () => {
+  it("reads attributes from lines, keeping an equals sign in the value", () => {
+    expect(parseAttributes(" team = finance \n\nformula=a=b")).toEqual({
+      team: "finance",
+      formula: "a=b",
+    });
+    expect(attributesSchema.safeParse("team finance").success).toBe(false);
+    expect(attributesSchema.safeParse("= finance").success).toBe(false);
+  });
+  it("explains a match from the rankings that found it", () => {
+    const none = { similarity: null, vector_rank: null, keyword_rank: null, matched_terms: [] };
+    expect(matchReason({ ...none, vector_rank: 2, similarity: 0.714 })).toBe(
+      "Ranked number 2 by meaning (similarity 0.71)",
+    );
+    expect(
+      matchReason({
+        vector_rank: 1,
+        similarity: 0.5,
+        keyword_rank: 3,
+        matched_terms: ["refund", "policy"],
+      }),
+    ).toBe("Ranked number 1 by meaning (similarity 0.50) and number 3 by words (refund, policy)");
   });
 });
 
