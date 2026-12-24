@@ -56,3 +56,7 @@ npm run dev                            # http://localhost:3000
 - [Contributing](CONTRIBUTING.md)
 - [Project status](PROJECT_STATUS.md)
 - [Roadmap](ROADMAP.md)
+
+## License
+
+[MIT](LICENSE)
