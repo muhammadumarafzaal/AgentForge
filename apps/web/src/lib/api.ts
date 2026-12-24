@@ -22,6 +22,17 @@ export type Run = Schemas["RunOut"];
 export type RunSummary = Schemas["RunSummaryOut"];
 export type RunStatus = Schemas["RunStatus"];
 export type Overview = Schemas["OverviewOut"];
+export type Workflow = Schemas["WorkflowOut"];
+export type WorkflowVersion = Schemas["WorkflowVersionOut"];
+export type WorkflowDefinition = Schemas["WorkflowDefinition"];
+export type WorkflowProblem = Schemas["Problem"];
+export type WorkflowValidation = Schemas["ValidationOut"];
+export type WorkflowRun = Schemas["WorkflowRunOut"];
+export type WorkflowRunSummary = Schemas["WorkflowRunSummaryOut"];
+export type NodeExecution = Schemas["NodeExecutionOut"];
+export type NodeStatus = Schemas["NodeStatus"];
+export type Approval = Schemas["ApprovalOut"];
+export type ApprovalStatus = Schemas["ApprovalStatus"];
 export type Page<T> = { items: T[]; total: number; limit: number; offset: number };
 
 export class ApiError extends Error {
