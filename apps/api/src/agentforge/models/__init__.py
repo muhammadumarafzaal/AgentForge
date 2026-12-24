@@ -12,6 +12,7 @@ from agentforge.models.agents import (
     RunStatus,
     ToolExecution,
 )
+from agentforge.models.approvals import Approval, ApprovalKind, ApprovalStatus
 from agentforge.models.base import Base, TenantMixin
 from agentforge.models.identity import (
     AuditLog,
@@ -24,21 +25,39 @@ from agentforge.models.identity import (
     Workspace,
     WorkspaceMember,
 )
+from agentforge.models.workflows import (
+    Checkpoint,
+    CheckpointBlob,
+    CheckpointWrite,
+    NodeExecution,
+    NodeStatus,
+    Workflow,
+    WorkflowRun,
+    WorkflowVersion,
+)
 
 __all__ = [
     "TERMINAL_STATUSES",
     "Agent",
     "AgentRun",
     "AgentVersion",
+    "Approval",
+    "ApprovalKind",
+    "ApprovalStatus",
     "AuditLog",
     "AuthSession",
     "Base",
     "CallStatus",
     "CatalogModel",
+    "Checkpoint",
+    "CheckpointBlob",
+    "CheckpointWrite",
     "HealthStatus",
     "Invitation",
     "ModelInvocation",
     "ModelProviderConfig",
+    "NodeExecution",
+    "NodeStatus",
     "Organization",
     "OrganizationMember",
     "Project",
@@ -47,6 +66,9 @@ __all__ = [
     "TenantMixin",
     "ToolExecution",
     "User",
+    "Workflow",
+    "WorkflowRun",
+    "WorkflowVersion",
     "Workspace",
     "WorkspaceMember",
 ]
