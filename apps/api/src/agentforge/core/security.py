@@ -78,6 +78,18 @@ def _fernet() -> Fernet:
     return Fernet(get_settings().credential_encryption_key.get_secret_value())
 
 
+def seal(data: bytes) -> bytes:
+    """Encrypt and authenticate data that only this application may write or read."""
+    return _fernet().encrypt(data)
+
+
+def unseal(data: bytes) -> bytes:
+    try:
+        return _fernet().decrypt(data)
+    except InvalidToken:
+        raise RuntimeError("Stored data was changed or uses another encryption key") from None
+
+
 def encrypt_secret(value: str) -> bytes:
     return _fernet().encrypt(value.encode())
 

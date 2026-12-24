@@ -6,6 +6,7 @@ from typing import Annotated, Any, Literal, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
+from agentforge.execution.actions import Action
 from agentforge.execution.config import AgentConfig
 from agentforge.gateway.types import Completed, Message, StopReason, ToolCall, ToolSpec
 
@@ -19,11 +20,38 @@ class RunFailed(Exception):
         self.message = message
 
 
+class ApprovalRequired(Exception):
+    """Raised instead of running a tool that needs a person's approval first."""
+
+    def __init__(self, call: ToolCall, action: Action) -> None:
+        super().__init__(action.title)
+        self.call = call
+        self.action = action
+
+
 class AgentState(TypedDict):
     messages: Annotated[list[Message], operator.add]
     iterations: Annotated[int, operator.add]
     total_tokens: Annotated[int, operator.add]
     stop_reason: StopReason | None
+
+
+class Paused(Exception):
+    """The run cannot go on without a decision. `state` is where it continues afterwards."""
+
+    def __init__(self, state: AgentState, needed: ApprovalRequired) -> None:
+        super().__init__(needed.action.title)
+        self.state = state
+        self.needed = needed
+
+
+def pending_calls(messages: list[Message]) -> list[ToolCall]:
+    """The calls of the last model turn that have no result yet."""
+    for index in range(len(messages) - 1, -1, -1):
+        if messages[index].role == "assistant":
+            answered = len(messages) - index - 1
+            return list(messages[index].tool_calls[answered:])
+    return []
 
 
 ModelCall = Callable[[list[Message], list[ToolSpec]], Awaitable[Completed]]
@@ -54,9 +82,13 @@ def build_agent_graph(
 
     async def tools_node(state: AgentState) -> dict[str, Any]:
         # Sequential: tool effects then happen in the order the model asked for.
-        results = [
-            await run_tool(call, state["iterations"]) for call in state["messages"][-1].tool_calls
-        ]
+        results: list[Message] = []
+        for call in pending_calls(state["messages"]):
+            try:
+                results.append(await run_tool(call, state["iterations"]))
+            except ApprovalRequired as needed:
+                messages = [*state["messages"], *results]
+                raise Paused({**state, "messages": messages}, needed) from None
         return {"messages": results}
 
     def after_model(state: AgentState) -> Literal["tools", "__end__"]:
@@ -70,7 +102,12 @@ def build_agent_graph(
     graph = StateGraph(AgentState)
     graph.add_node("model", model_node)
     graph.add_node("tools", tools_node)
-    graph.add_edge(START, "model")
+    # A run that continues after an approval starts with the calls that are still open.
+    graph.add_conditional_edges(
+        START,
+        lambda state: "tools" if pending_calls(state["messages"]) else "model",
+        ["tools", "model"],
+    )
     graph.add_conditional_edges("model", after_model, {"tools": "tools", "__end__": END})
     graph.add_edge("tools", "model")
     return graph.compile()
