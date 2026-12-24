@@ -1,0 +1,53 @@
+from enum import StrEnum
+
+
+class Role(StrEnum):
+    OWNER = "owner"
+    ADMIN = "admin"
+    DEVELOPER = "developer"
+    EVALUATOR = "evaluator"
+    VIEWER = "viewer"
+
+
+class Permission(StrEnum):
+    READ = "read"
+    ORG_MANAGE = "org:manage"
+    MEMBERS_MANAGE = "members:manage"
+    WORKSPACES_MANAGE = "workspaces:manage"
+    AUDIT_READ = "audit:read"
+    PROJECTS_WRITE = "projects:write"
+    PROVIDERS_MANAGE = "providers:manage"
+    AGENTS_WRITE = "agents:write"
+    AGENTS_RUN = "agents:run"
+
+
+_VIEWER = {Permission.READ}
+_EVALUATOR = _VIEWER | {Permission.AGENTS_RUN}
+_DEVELOPER = _EVALUATOR | {Permission.PROJECTS_WRITE, Permission.AGENTS_WRITE}
+_ADMIN = _DEVELOPER | {
+    Permission.MEMBERS_MANAGE,
+    Permission.WORKSPACES_MANAGE,
+    Permission.AUDIT_READ,
+    Permission.PROVIDERS_MANAGE,
+}
+
+ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
+    Role.VIEWER: frozenset(_VIEWER),
+    Role.EVALUATOR: frozenset(_EVALUATOR),
+    Role.DEVELOPER: frozenset(_DEVELOPER),
+    Role.ADMIN: frozenset(_ADMIN),
+    Role.OWNER: frozenset(Permission),
+}
+
+_RANK = {
+    Role.VIEWER: 0,
+    Role.EVALUATOR: 1,
+    Role.DEVELOPER: 2,
+    Role.ADMIN: 3,
+    Role.OWNER: 4,
+}
+
+
+def can_assign(actor: Role, target: Role) -> bool:
+    """A member may only grant or change roles up to their own level."""
+    return _RANK[actor] >= _RANK[target]
