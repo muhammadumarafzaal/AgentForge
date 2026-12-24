@@ -1,7 +1,9 @@
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Annotated
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query
+from pydantic import AfterValidator
 from sqlalchemy import func, select
 
 from agentforge.api.deps import OrgContext, require
@@ -16,11 +18,31 @@ router = APIRouter(prefix="/overview", tags=["overview"])
 ReadCtx = Annotated[OrgContext, Depends(require(Permission.READ))]
 
 
+def _known_timezone(name: str) -> str:
+    try:
+        ZoneInfo(name)
+    except (KeyError, ValueError, OSError):
+        raise ValueError("Unknown time zone") from None
+    return name
+
+
+TimeZoneName = Annotated[
+    str,
+    AfterValidator(_known_timezone),
+    Query(max_length=64, description="IANA time zone that decides where each day starts."),
+]
+
+
 @router.get("")
-async def overview(ctx: ReadCtx, days: Annotated[int, Query(ge=1, le=90)] = 7) -> OverviewOut:
-    today = datetime.now(UTC).date()
+async def overview(
+    ctx: ReadCtx,
+    days: Annotated[int, Query(ge=1, le=90)] = 7,
+    timezone: TimeZoneName = "UTC",
+) -> OverviewOut:
+    zone = ZoneInfo(timezone)
+    today = datetime.now(zone).date()
     first_day = today - timedelta(days=days - 1)
-    since = datetime(first_day.year, first_day.month, first_day.day, tzinfo=UTC)
+    since = datetime(first_day.year, first_day.month, first_day.day, tzinfo=zone)
 
     active = visible_projects(ctx).where(Project.archived_at.is_(None))
     active_ids = active.with_only_columns(Project.id)
@@ -58,7 +80,7 @@ async def overview(ctx: ReadCtx, days: Annotated[int, Query(ge=1, le=90)] = 7) -
         )
     ).one()
 
-    day = func.date(func.timezone("UTC", AgentRun.created_at))
+    day = func.date(func.timezone(timezone, AgentRun.created_at))
     by_day = {
         row[0]: row
         for row in await ctx.session.execute(

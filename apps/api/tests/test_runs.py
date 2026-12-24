@@ -1,6 +1,8 @@
 import asyncio
 import json
+from datetime import datetime
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 import pytest
 from arq.worker import Worker
@@ -100,6 +102,20 @@ async def test_run_through_the_real_queue_and_worker(owner):
     overview = (await owner.client.get("/overview")).json()
     assert (overview["runs"], overview["succeeded"], overview["agents"]) == (1, 1, 1)
     assert overview["daily"][-1]["succeeded"] == 1
+
+
+async def test_overview_groups_runs_by_day_in_the_requested_time_zone(owner):
+    agent, _ = await create_agent(owner)
+    await execute(owner, agent, ScriptedProvider(says("Hi")))
+    # These zones are 25 hours apart, so their current dates always differ.
+    for zone in ("Pacific/Kiritimati", "Pacific/Pago_Pago"):
+        response = await owner.client.get("/overview", params={"timezone": zone, "days": 2})
+        daily = response.json()["daily"]
+        assert daily[-1]["day"] == datetime.now(ZoneInfo(zone)).date().isoformat()
+        assert [day["succeeded"] for day in daily] == [0, 1]
+    for unknown in ("Mars/Olympus", "../etc/passwd"):
+        response = await owner.client.get("/overview", params={"timezone": unknown})
+        assert response.status_code == 422
 
 
 async def test_stream_resumes_after_the_last_event_and_survives_expiry(owner):
