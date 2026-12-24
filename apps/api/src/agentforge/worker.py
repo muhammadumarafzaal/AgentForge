@@ -10,6 +10,7 @@ from agentforge.core.config import get_settings
 from agentforge.core.db import get_engine
 from agentforge.core.logging import configure_logging
 from agentforge.core.redis import get_redis
+from agentforge.execution.mcp.jobs import check_mcp_server, try_mcp_tool
 from agentforge.execution.runner import RunExecutor
 
 
@@ -29,7 +30,7 @@ async def shutdown(_ctx: dict[str, Any]) -> None:
 
 
 class WorkerSettings:
-    functions = [run_agent]
+    functions = [run_agent, check_mcp_server, try_mcp_tool]
     on_startup = startup
     on_shutdown = shutdown
     redis_settings = RedisSettings.from_dsn(get_settings().redis_url)

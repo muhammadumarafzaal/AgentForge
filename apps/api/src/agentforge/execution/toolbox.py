@@ -1,7 +1,8 @@
 """Resolves the tools an agent version may use. Every kind of tool plugs in as a source."""
 
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from contextlib import AsyncExitStack
+from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
 
@@ -9,6 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from agentforge.execution.config import AgentConfig
 from agentforge.execution.graph import RunFailed
+from agentforge.execution.mcp.calls import offered_tools
+from agentforge.execution.mcp.session import SessionPool
 from agentforge.execution.tools import BUILTIN_TOOLS, BuiltinTool, validate_arguments
 from agentforge.gateway.types import ToolSpec
 
@@ -20,6 +23,8 @@ class ToolContext:
     run_id: UUID
     # The person the run acts for. None once that account has been deleted.
     user_id: UUID | None
+    # Closed when the run ends for any reason. Sources add whatever their tools keep open.
+    resources: AsyncExitStack = field(default_factory=AsyncExitStack, compare=False)
 
 
 @dataclass(frozen=True)
@@ -50,7 +55,20 @@ async def builtin_tools(
     return [_bind(BUILTIN_TOOLS[name]) for name in config.tools]
 
 
-SOURCES: tuple[ToolSource, ...] = (builtin_tools,)
+async def mcp_tools(
+    session: AsyncSession, context: ToolContext, config: AgentConfig
+) -> list[BoundTool]:
+    if not config.mcp_tools:
+        return []
+    sessions = SessionPool()
+    context.resources.push_async_callback(sessions.aclose)
+    offered = await offered_tools(
+        session, sessions, context.org_id, context.project_id, config.mcp_tools
+    )
+    return [BoundTool(tool.spec, tool.run, tool.requires_approval) for tool in offered]
+
+
+SOURCES: tuple[ToolSource, ...] = (builtin_tools, mcp_tools)
 
 
 async def load_tools(
