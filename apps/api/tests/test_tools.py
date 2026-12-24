@@ -1,6 +1,10 @@
 import pytest
 
+from agentforge.execution import toolbox
 from agentforge.execution.tools import ToolError, run_builtin
+from agentforge.gateway.types import ToolSpec
+from tests.conftest import create_agent
+from tests.support import ScriptedProvider, calls, execute, says
 
 
 @pytest.mark.parametrize(
@@ -40,3 +44,29 @@ def test_current_time():
     assert run_builtin("current_time", {"timezone": "Asia/Karachi"}).endswith("+05:00")
     with pytest.raises(ToolError):
         run_builtin("current_time", {"timezone": "../../etc/passwd"})
+
+
+async def test_a_tool_that_needs_approval_is_blocked_without_one(owner, monkeypatch):
+    executed = []
+
+    async def refund(arguments):
+        executed.append(arguments)
+        return "refunded"
+
+    async def source(_session, _context, _config):
+        spec = ToolSpec("refund", "Refund an order.", {"type": "object"})
+        return [toolbox.BoundTool(spec, refund, requires_approval=True)]
+
+    monkeypatch.setattr(toolbox, "SOURCES", (*toolbox.SOURCES, source))
+    agent, _ = await create_agent(owner)
+    run = await execute(owner, agent, ScriptedProvider(calls("refund", {}), says("Sorry")))
+    assert executed == []
+    assert run["tool_executions"][0]["status"] == "failed"
+    assert "needs an approval" in run["tool_executions"][0]["output"]
+
+
+async def test_two_tools_with_one_name_fail_the_run(owner, monkeypatch):
+    monkeypatch.setattr(toolbox, "SOURCES", (toolbox.builtin_tools, toolbox.builtin_tools))
+    agent, _ = await create_agent(owner, tools=["calculator"])
+    run = await execute(owner, agent, ScriptedProvider(says("Hi")))
+    assert run["error_code"] == "tool_conflict"

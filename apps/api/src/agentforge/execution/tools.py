@@ -113,11 +113,15 @@ BUILTIN_TOOLS: dict[str, BuiltinTool] = {
 }
 
 
-def run_builtin(name: str, arguments: dict[str, Any] | None) -> str:
-    tool = BUILTIN_TOOLS[name]
+def validate_arguments(spec: ToolSpec, arguments: dict[str, Any] | None) -> dict[str, Any]:
     if arguments is None:
         raise ToolError("The arguments are not a valid JSON object.")
-    error = next(iter(Draft202012Validator(tool.spec.parameters).iter_errors(arguments)), None)
+    error = next(iter(Draft202012Validator(spec.parameters).iter_errors(arguments)), None)
     if error is not None:
         raise ToolError(f"Invalid arguments: {error.message[:300]}")
-    return tool.run(arguments)
+    return arguments
+
+
+def run_builtin(name: str, arguments: dict[str, Any] | None) -> str:
+    tool = BUILTIN_TOOLS[name]
+    return tool.run(validate_arguments(tool.spec, arguments))

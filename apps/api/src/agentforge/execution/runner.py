@@ -17,7 +17,8 @@ from agentforge.execution import events
 from agentforge.execution.config import AgentConfig
 from agentforge.execution.graph import AgentState, RunFailed, build_agent_graph
 from agentforge.execution.router import Attempt, ModelRouter, load_candidates
-from agentforge.execution.tools import BUILTIN_TOOLS, ToolError, run_builtin
+from agentforge.execution.toolbox import BoundTool, ToolContext, load_tools
+from agentforge.execution.tools import ToolError
 from agentforge.gateway.factory import build_provider
 from agentforge.gateway.types import (
     Message,
@@ -60,16 +61,16 @@ class RunExecutor:
         self._output_tokens = 0
         self._cost: Decimal | None = Decimal(0)
         self._is_mock = False
-        self._allowed_tools: frozenset[str] = frozenset()
+        self._tools: dict[str, BoundTool] = {}
 
     async def execute(self) -> None:
         claimed = await self._claim()
         if claimed is None:
             return
-        config, user_input = claimed
+        config, user_input, context = claimed
         await events.publish(self.run_id, "run.started")
         try:
-            output = await self._run_with_limits(config, user_input)
+            output = await self._run_with_limits(config, user_input, context)
         except _Cancelled:
             await self._finish(RunStatus.CANCELLED)
         except TimeoutError:
@@ -99,7 +100,7 @@ class RunExecutor:
         else:
             await self._finish(RunStatus.SUCCEEDED, output=output)
 
-    async def _claim(self) -> tuple[AgentConfig, str] | None:
+    async def _claim(self) -> tuple[AgentConfig, str, ToolContext] | None:
         """Move the run from queued to running. Exactly one worker can succeed."""
         async with session_scope(org_id=self.org_id) as session:
             row = (
@@ -107,7 +108,12 @@ class RunExecutor:
                     update(AgentRun)
                     .where(AgentRun.id == self.run_id, AgentRun.status == RunStatus.QUEUED)
                     .values(status=RunStatus.RUNNING, started_at=datetime.now(UTC))
-                    .returning(AgentRun.agent_version_id, AgentRun.input)
+                    .returning(
+                        AgentRun.agent_version_id,
+                        AgentRun.input,
+                        AgentRun.project_id,
+                        AgentRun.created_by,
+                    )
                 )
             ).one_or_none()
             if row is None:
@@ -122,10 +128,13 @@ class RunExecutor:
                 return None
             version = await session.get_one(AgentVersion, row.agent_version_id)
             await session.commit()
-        return AgentConfig.model_validate(version.config), row.input
+        context = ToolContext(self.org_id, row.project_id, self.run_id, row.created_by)
+        return AgentConfig.model_validate(version.config), row.input, context
 
-    async def _run_with_limits(self, config: AgentConfig, user_input: str) -> str:
-        task = asyncio.create_task(self._run_graph(config, user_input))
+    async def _run_with_limits(
+        self, config: AgentConfig, user_input: str, context: ToolContext
+    ) -> str:
+        task = asyncio.create_task(self._run_graph(config, user_input, context))
         try:
             async with asyncio.timeout(config.limits.timeout_seconds):
                 while not task.done():
@@ -139,9 +148,10 @@ class RunExecutor:
                 with suppress(asyncio.CancelledError, Exception):
                     await task
 
-    async def _run_graph(self, config: AgentConfig, user_input: str) -> str:
+    async def _run_graph(self, config: AgentConfig, user_input: str, context: ToolContext) -> str:
         async with session_scope(org_id=self.org_id) as session:
             candidates = await load_candidates(session, self.org_id, config)
+            self._tools = await load_tools(session, context, config)
         router = ModelRouter(
             config,
             candidates,
@@ -150,9 +160,8 @@ class RunExecutor:
             provider_factory=self._factory,
         )
         graph = build_agent_graph(
-            config, [BUILTIN_TOOLS[name].spec for name in config.tools], router.complete, self._tool
+            config, [tool.spec for tool in self._tools.values()], router.complete, self._tool
         )
-        self._allowed_tools = frozenset(config.tools)
         state: AgentState = {
             "messages": [Message("user", user_input)],
             "iterations": 0,
@@ -228,10 +237,13 @@ class RunExecutor:
         )
         status = CallStatus.SUCCEEDED
         try:
-            # The model chooses a name; only the attached list decides whether it may run.
-            if call.name not in self._allowed_tools:
+            # The model chooses a name; only the attached tools decide whether it may run.
+            tool = self._tools.get(call.name)
+            if tool is None:
                 raise ToolError(f"The tool {call.name!r} is not available to this agent.")
-            output = run_builtin(call.name, call.arguments)[:_MAX_TOOL_OUTPUT]
+            if tool.requires_approval:
+                raise ToolError(f"The tool {call.name!r} needs an approval, which was not given.")
+            output = (await tool(call.arguments))[:_MAX_TOOL_OUTPUT]
         except ToolError as exc:
             status, output = CallStatus.FAILED, str(exc)
         latency_ms = round((time.perf_counter() - clock) * 1000)

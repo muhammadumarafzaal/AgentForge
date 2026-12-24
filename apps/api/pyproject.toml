@@ -26,6 +26,12 @@ dependencies = [
     "opentelemetry-sdk>=1.46.2",
     "tzdata>=2026.6",
     "httpx2>=2.18.2",
+    "mcp>=2.4.1",
+    "pgvector>=0.5.1",
+    "pypdf>=7.4.2",
+    "python-docx>=1.2.0",
+    "python-multipart>=0.0.37",
+    "langgraph-checkpoint-postgres>=3.3.0",
 ]
 
 [build-system]
