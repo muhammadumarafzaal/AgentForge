@@ -5,12 +5,22 @@ from fastapi import APIRouter, FastAPI, Response
 from sqlalchemy import text
 
 from agentforge.api.middleware import RequestContextMiddleware
-from agentforge.api.routes import auth, organizations, projects, workspaces
+from agentforge.api.routes import (
+    agents,
+    auth,
+    organizations,
+    overview,
+    projects,
+    providers,
+    runs,
+    workspaces,
+)
 from agentforge.core.config import get_settings
 from agentforge.core.db import get_engine
 from agentforge.core.errors import install_error_handlers
 from agentforge.core.logging import configure_logging
 from agentforge.core.redis import get_redis
+from agentforge.execution.queue import get_queue
 
 
 @asynccontextmanager
@@ -18,6 +28,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     yield
     await get_engine().dispose()
     await get_redis().aclose()
+    await get_queue().aclose()
 
 
 def create_app() -> FastAPI:
@@ -35,7 +46,7 @@ def create_app() -> FastAPI:
     install_error_handlers(app)
 
     api = APIRouter(prefix="/api/v1")
-    for module in (auth, organizations, workspaces, projects):
+    for module in (auth, organizations, workspaces, projects, providers, agents, runs, overview):
         api.include_router(module.router)
     app.include_router(api)
 

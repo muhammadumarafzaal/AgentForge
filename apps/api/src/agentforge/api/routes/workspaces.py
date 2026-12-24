@@ -106,12 +106,12 @@ async def add_workspace_member(workspace_id: UUID, body: WorkspaceMemberIn, ctx:
 @router.delete("/{workspace_id}/members/{user_id}", status_code=204)
 async def remove_workspace_member(workspace_id: UUID, user_id: UUID, ctx: ManageCtx) -> None:
     await get_workspace(ctx, workspace_id)
-    result = await ctx.session.execute(
-        delete(WorkspaceMember).where(
-            WorkspaceMember.workspace_id == workspace_id, WorkspaceMember.user_id == user_id
-        )
+    removed = await ctx.session.scalar(
+        delete(WorkspaceMember)
+        .where(WorkspaceMember.workspace_id == workspace_id, WorkspaceMember.user_id == user_id)
+        .returning(WorkspaceMember.id)
     )
-    if not result.rowcount:
+    if removed is None:
         raise NotFound("Member not found.")
     _audit(ctx, "workspace.member_removed", workspace_id, user_id=str(user_id))
     await ctx.session.commit()

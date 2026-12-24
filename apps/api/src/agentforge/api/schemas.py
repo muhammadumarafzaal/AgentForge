@@ -1,10 +1,22 @@
-from datetime import datetime
+from datetime import date, datetime
+from decimal import Decimal
 from typing import Annotated
 from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, StringConstraints
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    SecretStr,
+    StringConstraints,
+)
 
 from agentforge.core.permissions import Permission, Role
+from agentforge.execution.config import AgentConfig
+from agentforge.gateway.types import ProviderKind
+from agentforge.models import CallStatus, HealthStatus, RunStatus
 
 Email = Annotated[EmailStr, AfterValidator(str.lower)]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
@@ -161,3 +173,206 @@ class AuditLogOut(BaseModel):
     actor_name: str | None
     details: dict
     created_at: datetime
+
+
+class ProviderKindOut(BaseModel):
+    kind: ProviderKind
+    temperature: bool
+    effort: bool
+    requires_key: bool
+    custom_base_url: bool
+
+
+ApiKey = Annotated[SecretStr, Field(min_length=8, max_length=500)]
+BaseUrl = Annotated[str, StringConstraints(max_length=500)]
+
+
+class ProviderIn(Input):
+    name: Name
+    kind: ProviderKind
+    api_key: ApiKey | None = None
+    base_url: BaseUrl | None = None
+
+
+class ProviderPatch(Input):
+    name: Name | None = None
+    enabled: bool | None = None
+    api_key: ApiKey | None = None
+    base_url: BaseUrl | None = None
+
+
+class ProviderOut(BaseModel):
+    id: UUID
+    name: str
+    kind: ProviderKind
+    base_url: str | None
+    enabled: bool
+    key_last_four: str | None
+    health: HealthStatus
+    health_message: str | None
+    health_checked_at: datetime | None
+    model_count: int
+    created_at: datetime
+
+
+Rate = Annotated[Decimal, Field(ge=0, le=100_000, decimal_places=6)]
+
+
+class ModelIn(Input):
+    provider_id: UUID
+    model: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+    input_price: Rate | None = None
+    output_price: Rate | None = None
+    cached_input_price: Rate | None = None
+
+
+class ModelPriceIn(Input):
+    input_price: Rate | None
+    output_price: Rate | None
+    cached_input_price: Rate | None = None
+
+
+class ModelOut(Output):
+    id: UUID
+    provider_id: UUID
+    model: str
+    display_name: str
+    context_window: int | None
+    input_price: Decimal | None
+    output_price: Decimal | None
+    cached_input_price: Decimal | None
+
+
+class ToolOut(BaseModel):
+    name: str
+    description: str
+    parameters: dict
+
+
+class VersionIn(Input):
+    config: AgentConfig
+    note: str = Field(default="", max_length=500)
+
+
+class AgentIn(VersionIn):
+    project_id: UUID
+    name: Name
+    description: str = Field(default="", max_length=2000)
+
+
+class AgentPatch(Input):
+    name: Name | None = None
+    description: str | None = Field(default=None, max_length=2000)
+    archived: bool | None = None
+
+
+class AgentOut(BaseModel):
+    id: UUID
+    project_id: UUID
+    name: str
+    description: str
+    created_at: datetime
+    updated_at: datetime
+    archived_at: datetime | None
+    latest_version_id: UUID
+    latest_version: int
+
+
+class VersionOut(Output):
+    id: UUID
+    agent_id: UUID
+    number: int
+    config: AgentConfig
+    note: str
+    created_at: datetime
+
+
+class RunIn(Input):
+    agent_id: UUID
+    # Omit to run the latest version.
+    agent_version_id: UUID | None = None
+    input: Annotated[str, StringConstraints(min_length=1, max_length=100_000)]
+
+
+class RunSummaryOut(BaseModel):
+    id: UUID
+    trace_id: str
+    project_id: UUID
+    agent_id: UUID
+    agent_name: str
+    agent_version_id: UUID
+    version: int
+    status: RunStatus
+    is_mock: bool
+    input_preview: str
+    error_code: str | None
+    error_message: str | None
+    iterations: int
+    input_tokens: int
+    output_tokens: int
+    cost_usd: Decimal | None
+    created_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+
+
+class InvocationOut(Output):
+    id: UUID
+    provider_kind: ProviderKind
+    model: str
+    iteration: int
+    attempt: int
+    status: CallStatus
+    stop_reason: str | None
+    error_code: str | None
+    error_message: str | None
+    input_tokens: int
+    output_tokens: int
+    cached_input_tokens: int
+    cost_usd: Decimal | None
+    latency_ms: int
+    started_at: datetime
+
+
+class ToolExecutionOut(Output):
+    id: UUID
+    iteration: int
+    call_id: str
+    tool_name: str
+    arguments: dict | None
+    output: str
+    status: CallStatus
+    latency_ms: int
+    started_at: datetime
+
+
+class RunOut(RunSummaryOut):
+    input: str
+    output: str | None
+    model_invocations: list[InvocationOut] = []
+    tool_executions: list[ToolExecutionOut] = []
+
+
+class DailyUsageOut(BaseModel):
+    day: date
+    succeeded: int
+    failed: int
+    tokens: int
+
+
+class OverviewOut(BaseModel):
+    days: int
+    projects: int
+    agents: int
+    runs: int
+    succeeded: int
+    failed: int
+    input_tokens: int
+    output_tokens: int
+    cost_usd: Decimal
+    # Finished runs whose cost is unknown because a model has no price.
+    unpriced_runs: int
+    average_duration_ms: int | None
+    daily: list[DailyUsageOut]
+    recent_runs: list[RunSummaryOut]
+    recent_failures: list[RunSummaryOut]
