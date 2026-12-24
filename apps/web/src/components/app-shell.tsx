@@ -47,13 +47,13 @@ const NAV: NavItem[] = [
   { href: "/projects", label: "Projects", icon: FolderKanban },
   { href: "/agents", label: "Agents", icon: Bot },
   { href: "/runs", label: "Runs", icon: Activity },
+  { href: "/mcp", label: "MCP Registry", icon: Server },
   { href: "/integrations", label: "Integrations", icon: Plug },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
 const PLANNED: Omit<NavItem, "href">[] = [
   { label: "Workflow Studio", icon: Workflow },
-  { label: "MCP Registry", icon: Server },
   { label: "Knowledge Hub", icon: BookOpen },
   { label: "Evaluation Lab", icon: FlaskConical },
   { label: "Deployments", icon: Rocket },
