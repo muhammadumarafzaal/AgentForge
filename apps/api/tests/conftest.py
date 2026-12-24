@@ -6,6 +6,7 @@ connects as the restricted role, exactly as in production.
 """
 
 import asyncio
+import hashlib
 import os
 import subprocess
 import sys
@@ -26,6 +27,7 @@ for key, value in dotenv_values(API_ROOT.parent.parent / ".env").items():
     if value is not None:
         os.environ.setdefault(key, value)
 os.environ["ENVIRONMENT"] = "test"
+os.environ["OLLAMA_ALLOWED_HOSTS"] = "localhost:11434"
 os.environ["POSTGRES_DB"] = f"agentforge_test_{WORKER}"
 os.environ["REDIS_URL"] = os.environ["REDIS_URL"].rsplit("/", 1)[0] + f"/{WORKER_INDEX + 5}"
 
@@ -36,6 +38,7 @@ from agentforge.core import security  # noqa: E402
 from agentforge.core.config import get_settings  # noqa: E402
 from agentforge.core.db import get_engine  # noqa: E402
 from agentforge.core.redis import get_redis  # noqa: E402
+from agentforge.execution.queue import get_queue  # noqa: E402
 from agentforge.main import create_app  # noqa: E402
 
 PASSWORD = "correct-horse-battery"
@@ -44,25 +47,56 @@ PASSWORD = "correct-horse-battery"
 security._hasher = PasswordHasher(time_cost=1, memory_cost=64, parallelism=1)
 
 
-async def _recreate_database() -> None:
+def _connect(database: str):
     settings = get_settings()
-    connection = await asyncpg.connect(
+    return asyncpg.connect(
         host=settings.postgres_host,
         port=settings.postgres_port,
         user=settings.postgres_owner_user,
         password=settings.postgres_owner_password.get_secret_value(),
-        database="postgres",
+        database=database,
     )
+
+
+def _template_name() -> str:
+    """Name the template after the migrations, so any change to them builds a new one."""
+    digest = hashlib.sha256()
+    sources = [*(API_ROOT / "migrations").rglob("*.py"), API_ROOT / "src/agentforge/core/rls.py"]
+    for path in sorted(sources):
+        digest.update(path.read_bytes())
+    return f"agentforge_template_{digest.hexdigest()[:12]}"
+
+
+async def _create_database() -> None:
+    """Migrate one template per schema version, then clone it, which takes milliseconds."""
+    template = _template_name()
+    target = get_settings().postgres_db
+    admin = await _connect("postgres")
     try:
-        await connection.execute(f'DROP DATABASE IF EXISTS "{settings.postgres_db}" WITH (FORCE)')
-        await connection.execute(f'CREATE DATABASE "{settings.postgres_db}"')
+        # One worker builds the template while the others wait here.
+        await admin.execute("SELECT pg_advisory_lock(727274)")
+        ready = await admin.fetchval(
+            "SELECT datistemplate FROM pg_database WHERE datname = $1", template
+        )
+        if not ready:
+            await admin.execute(f'DROP DATABASE IF EXISTS "{template}" WITH (FORCE)')
+            await admin.execute(f'CREATE DATABASE "{template}"')
+            connection = await _connect(template)
+            await connection.execute("CREATE EXTENSION vector; CREATE EXTENSION pg_trgm;")
+            await connection.close()
+            subprocess.run(  # noqa: ASYNC221
+                [sys.executable, "-m", "alembic", "upgrade", "head"],
+                cwd=API_ROOT,
+                env=os.environ | {"POSTGRES_DB": template},
+                check=True,
+            )
+            await admin.execute(f'ALTER DATABASE "{template}" IS_TEMPLATE true')
+        await admin.execute(f'DROP DATABASE IF EXISTS "{target}" WITH (FORCE)')
+        await admin.execute(f'CREATE DATABASE "{target}" TEMPLATE "{template}"')
+        # Test data does not need to survive a crash, so commits skip the disk flush.
+        await admin.execute(f'ALTER DATABASE "{target}" SET synchronous_commit = off')
     finally:
-        await connection.close()
-    connection = await owner_connection()
-    try:
-        await connection.execute("CREATE EXTENSION vector; CREATE EXTENSION pg_trgm;")
-    finally:
-        await connection.close()
+        await admin.close()
 
 
 async def owner_connection() -> asyncpg.Connection:
@@ -71,8 +105,7 @@ async def owner_connection() -> asyncpg.Connection:
 
 @pytest.fixture(scope="session", autouse=True)
 def database() -> None:
-    asyncio.run(_recreate_database())
-    subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=API_ROOT, check=True)
+    asyncio.run(_create_database())
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -81,6 +114,7 @@ async def _connections(database: None) -> AsyncIterator[None]:
     yield
     await get_engine().dispose()
     await get_redis().aclose()
+    await get_queue().aclose()
 
 
 @pytest.fixture(autouse=True)
@@ -170,3 +204,27 @@ async def create_project(account: Account, name: str = "Support") -> dict:
     )
     assert response.status_code == 201, response.text
     return response.json()
+
+
+async def create_provider(account: Account, kind: str = "mock", **fields) -> dict:
+    response = await account.client.post("/providers", json={"name": kind, "kind": kind} | fields)
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+async def create_agent(account: Account, name: str = "Helper", **config) -> tuple[dict, dict]:
+    """Create an agent on the mock provider, reusing the project and provider if they exist."""
+    projects = (await account.client.get("/projects")).json()["items"]
+    project = projects[0] if projects else await create_project(account)
+    if "model" not in config:
+        existing = [
+            p for p in (await account.client.get("/providers")).json() if p["kind"] == "mock"
+        ]
+        provider = existing[0] if existing else await create_provider(account)
+        config["model"] = {"primary": {"provider_id": provider["id"], "model": "mock-1"}}
+    config = {"system_prompt": "Be helpful.", "retry": {"backoff_seconds": 0}} | config
+    response = await account.client.post(
+        "/agents", json={"project_id": project["id"], "name": name, "config": config}
+    )
+    assert response.status_code == 201, response.text
+    return response.json(), config
