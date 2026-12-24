@@ -8,14 +8,16 @@ from arq.worker import Worker
 from agentforge.api.routes import knowledge as routes
 from agentforge.core.config import get_settings
 from agentforge.core.db import session_scope
-from agentforge.execution.config import RetrievalSettings
+from agentforge.execution.config import AgentConfig, RetrievalSettings
 from agentforge.execution.queue import get_queue
 from agentforge.execution.runner import RunExecutor
+from agentforge.execution.toolbox import ToolContext
 from agentforge.gateway.embeddings import MockEmbedder
 from agentforge.gateway.types import ErrorKind, ProviderError
 from agentforge.knowledge import embedding, ingestion
 from agentforge.knowledge.ingestion import ingest_document
 from agentforge.knowledge.retrieval import Identity, NoKnowledgeBase, retrieve
+from agentforge.knowledge.tools import knowledge_tools
 from agentforge.models import Document
 from agentforge.worker import WorkerSettings
 from tests.conftest import (
@@ -683,6 +685,25 @@ async def test_citation_numbers_stay_the_same_within_a_run(owner):
     ]
     # The mock embedder was used, and its price is known to be zero.
     assert run["is_mock"] is True
+
+
+async def test_citation_numbers_continue_when_a_run_resumes_in_another_process(owner):
+    base = await create_base(owner)
+    await add(owner, base, "refunds.md", REFUNDS)
+    await add(owner, base, "parking.md", PARKING)
+    knowledge = {"knowledge_base_ids": [base["id"]], "retrieval": {"top_k": 1}}
+    agent, _ = await create_agent(owner, knowledge=knowledge)
+    run = await run_scripted(
+        owner, agent, ScriptedProvider(calls("search_knowledge", {"query": "refund"}), says("Done"))
+    )
+    context = ToolContext(owner.org_id, UUID(base["project_id"]), UUID(run["id"]), owner.user_id)
+    config = AgentConfig.model_validate(
+        {"model": {"primary": {"provider_id": uuid4(), "model": "m"}}, "knowledge": knowledge}
+    )
+    async with session_scope(org_id=owner.org_id) as session:
+        (search,) = await knowledge_tools(session, context, config)
+    assert "[2] parking.md" in await search.run({"query": "gate code"})
+    assert "[1] refunds.md" in await search.run({"query": "refund"})
 
 
 async def test_search_cost_is_part_of_the_run(owner, monkeypatch):

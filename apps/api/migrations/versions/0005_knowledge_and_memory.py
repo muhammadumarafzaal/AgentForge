@@ -539,7 +539,7 @@ def upgrade() -> None:
         "agent_runs",
         ["thread_id"],
         unique=True,
-        postgresql_where=sa.text("status IN ('queued', 'running')"),
+        postgresql_where=sa.text("status NOT IN ('succeeded', 'failed', 'cancelled')"),
     )
     op.create_foreign_key(
         op.f("fk_agent_runs_organization_id_thread_id"),
@@ -584,7 +584,7 @@ def downgrade() -> None:
     op.drop_index(
         "uq_agent_runs_active_thread",
         table_name="agent_runs",
-        postgresql_where=sa.text("status IN ('queued', 'running')"),
+        postgresql_where=sa.text("status NOT IN ('succeeded', 'failed', 'cancelled')"),
     )
     op.drop_index("ix_agent_runs_thread_created", table_name="agent_runs")
     op.drop_column("agent_runs", "is_private")

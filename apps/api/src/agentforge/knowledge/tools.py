@@ -4,12 +4,14 @@ import secrets
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from agentforge.execution.config import AgentConfig
 from agentforge.execution.tools import ToolError
 from agentforge.gateway.types import ProviderError, ToolSpec
 from agentforge.knowledge.retrieval import Identity, NoKnowledgeBase, Passage, retrieve
+from agentforge.models import RetrievalLog
 
 if TYPE_CHECKING:
     from agentforge.execution.toolbox import BoundTool, ToolContext
@@ -50,7 +52,7 @@ def format_passages(passages: list[Passage]) -> str:
 
 
 async def knowledge_tools(
-    _session: AsyncSession, context: "ToolContext", config: AgentConfig
+    session: AsyncSession, context: "ToolContext", config: AgentConfig
 ) -> list["BoundTool"]:
     # The toolbox lists this function as a source, so importing it at the top would be circular.
     from agentforge.execution.toolbox import BoundTool
@@ -60,7 +62,11 @@ async def knowledge_tools(
         return []
     # Taken from the run, so nothing the model writes can change whose documents are searched.
     identity = Identity(context.org_id, context.project_id, context.user_id)
-    numbers: dict[UUID, int] = {}
+    # A run that continues in another process goes on with the numbers it already gave.
+    earlier = await session.scalars(
+        select(RetrievalLog.results).where(RetrievalLog.run_id == context.run_id)
+    )
+    numbers = {UUID(r["chunk_id"]): r["number"] for results in earlier for r in results}
 
     async def search(arguments: dict[str, Any]) -> str:
         try:

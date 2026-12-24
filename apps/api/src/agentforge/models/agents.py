@@ -147,7 +147,7 @@ class AgentRun(TenantMixin, IdMixin, Base):
             "uq_agent_runs_active_thread",
             "thread_id",
             unique=True,
-            postgresql_where=text("status IN ('queued', 'running')"),
+            postgresql_where=text("status NOT IN ('succeeded', 'failed', 'cancelled')"),
         ),
         Index("ix_agent_runs_thread_created", "thread_id", "created_at"),
         Index("ix_agent_runs_agent_created", "agent_id", "created_at"),
