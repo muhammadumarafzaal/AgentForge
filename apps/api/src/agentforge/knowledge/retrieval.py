@@ -202,7 +202,8 @@ async def _search(
     )
 
     def ranked(column: ColumnElement) -> ColumnElement[int | None]:
-        rank = func.row_number().over(order_by=(column.desc().nulls_last(), scored.c.id))
+        # Equal passages share a rank, so the order never depends on their random ids.
+        rank = func.rank().over(order_by=column.desc().nulls_last())
         return case((column.is_not(None) & (rank <= _CANDIDATES), rank))
 
     ranks = select(
@@ -230,7 +231,12 @@ async def _search(
         .join(ranks, ranks.c.id == DocumentChunk.id)
         .join(Document, Document.id == DocumentChunk.document_id)
         .where(ranks.c.vector_rank.is_not(None) | ranks.c.keyword_rank.is_not(None))
-        .order_by(score.desc(), DocumentChunk.id)
+        .order_by(
+            score.desc(),
+            ranks.c.similarity.desc().nulls_last(),
+            DocumentChunk.document_id,
+            DocumentChunk.position,
+        )
         .limit(settings.top_k)
         .options(defer(DocumentChunk.embedding))
     )
