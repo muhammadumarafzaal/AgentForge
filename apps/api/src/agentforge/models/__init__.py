@@ -24,6 +24,16 @@ from agentforge.models.identity import (
     Workspace,
     WorkspaceMember,
 )
+from agentforge.models.knowledge import (
+    Document,
+    DocumentChunk,
+    DocumentStatus,
+    DocumentVisibility,
+    EmbeddingInvocation,
+    KnowledgeBase,
+    RetrievalLog,
+)
+from agentforge.models.memory import ConversationThread, MemoryEntry, MemoryNamespace
 
 __all__ = [
     "TERMINAL_STATUSES",
@@ -35,14 +45,24 @@ __all__ = [
     "Base",
     "CallStatus",
     "CatalogModel",
+    "ConversationThread",
+    "Document",
+    "DocumentChunk",
+    "DocumentStatus",
+    "DocumentVisibility",
+    "EmbeddingInvocation",
     "HealthStatus",
     "Invitation",
+    "KnowledgeBase",
+    "MemoryEntry",
+    "MemoryNamespace",
     "ModelInvocation",
     "ModelProviderConfig",
     "Organization",
     "OrganizationMember",
     "Project",
     "ProviderCredential",
+    "RetrievalLog",
     "RunStatus",
     "TenantMixin",
     "ToolExecution",

@@ -140,17 +140,30 @@ class AgentRun(TenantMixin, IdMixin, Base):
         _tenant_fk("project_id", "projects"),
         _tenant_fk("agent_id", "agents"),
         _tenant_fk("agent_version_id", "agent_versions"),
+        _tenant_fk("thread_id", "conversation_threads", ondelete="NO ACTION"),
         Index("ix_agent_runs_org_created", "organization_id", "created_at"),
+        # A conversation has one turn at a time, so no turn can miss the one before it.
+        Index(
+            "uq_agent_runs_active_thread",
+            "thread_id",
+            unique=True,
+            postgresql_where=text("status IN ('queued', 'running')"),
+        ),
+        Index("ix_agent_runs_thread_created", "thread_id", "created_at"),
         Index("ix_agent_runs_agent_created", "agent_id", "created_at"),
     )
 
     project_id: Mapped[UUID] = mapped_column(index=True)
     agent_id: Mapped[UUID]
     agent_version_id: Mapped[UUID] = mapped_column(index=True)
+    thread_id: Mapped[UUID | None]
     trace_id: Mapped[str] = mapped_column(String(32), unique=True)
     status: Mapped[RunStatus] = mapped_column(str_enum(RunStatus, "status"))
     # True when any model call used the mock provider.
     is_mock: Mapped[bool] = mapped_column(server_default=text("false"), default=False)
+    # True once the run read a restricted document or personal memory. Only the person it acted for
+    # may then see what it produced.
+    is_private: Mapped[bool] = mapped_column(server_default=text("false"), default=False)
     input: Mapped[str] = mapped_column(Text)
     output: Mapped[str | None] = mapped_column(Text)
     error_code: Mapped[str | None] = mapped_column(String(60))
