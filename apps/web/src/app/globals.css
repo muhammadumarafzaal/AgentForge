@@ -1,26 +1,113 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
 
+@custom-variant dark (&:is(.dark *));
+
+/* Neutral graphite surfaces with a single ember accent for primary actions. */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #fafaf9;
+  --foreground: #1b1b1d;
+  --card: #ffffff;
+  --card-foreground: #1b1b1d;
+  --popover: #ffffff;
+  --popover-foreground: #1b1b1d;
+  --primary: #c2410c;
+  --primary-foreground: #ffffff;
+  --secondary: #efeeec;
+  --secondary-foreground: #1b1b1d;
+  --muted: #f1f0ee;
+  --muted-foreground: #66645f;
+  --accent: #efeeec;
+  --accent-foreground: #1b1b1d;
+  --destructive: #c42b2b;
+  --border: #e4e2de;
+  --input: #d8d5d0;
+  --ring: #c2410c;
+  --sidebar: #f4f3f1;
+  --success: #0c7a3a;
+  --running: #1d64bd;
+  --warning: #92580a;
+  /* Chart pair checked for colour-blind separation and contrast on each surface. */
+  --chart-succeeded: #2a78d6;
+  --chart-failed: #d03b3b;
+  --chart-grid: #e7e7e7;
+  --radius: 0.5rem;
+}
+
+.dark {
+  --background: #0e0e10;
+  --foreground: #ededee;
+  --card: #141416;
+  --card-foreground: #ededee;
+  --popover: #1a1a1d;
+  --popover-foreground: #ededee;
+  --primary: #f97b3d;
+  --primary-foreground: #1a0d05;
+  --secondary: #222226;
+  --secondary-foreground: #ededee;
+  --muted: #1d1d20;
+  --muted-foreground: #9b9ba3;
+  --accent: #222226;
+  --accent-foreground: #ededee;
+  --destructive: #f07575;
+  --border: #26262a;
+  --input: #34343a;
+  --ring: #f97b3d;
+  --sidebar: #0a0a0c;
+  --success: #53c57d;
+  --running: #6aa9f4;
+  --warning: #e8b04b;
+  --chart-succeeded: #3987e5;
+  --chart-failed: #e66767;
+  --chart-grid: #2a2a2e;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-success: var(--success);
+  --color-running: var(--running);
+  --color-warning: var(--warning);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground font-sans;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }
