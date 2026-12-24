@@ -1,3 +1,17 @@
+from agentforge.models.agents import (
+    TERMINAL_STATUSES,
+    Agent,
+    AgentRun,
+    AgentVersion,
+    CallStatus,
+    CatalogModel,
+    HealthStatus,
+    ModelInvocation,
+    ModelProviderConfig,
+    ProviderCredential,
+    RunStatus,
+    ToolExecution,
+)
 from agentforge.models.base import Base, TenantMixin
 from agentforge.models.identity import (
     AuditLog,
@@ -12,14 +26,26 @@ from agentforge.models.identity import (
 )
 
 __all__ = [
+    "TERMINAL_STATUSES",
+    "Agent",
+    "AgentRun",
+    "AgentVersion",
     "AuditLog",
     "AuthSession",
     "Base",
+    "CallStatus",
+    "CatalogModel",
+    "HealthStatus",
     "Invitation",
+    "ModelInvocation",
+    "ModelProviderConfig",
     "Organization",
     "OrganizationMember",
     "Project",
+    "ProviderCredential",
+    "RunStatus",
     "TenantMixin",
+    "ToolExecution",
     "User",
     "Workspace",
     "WorkspaceMember",

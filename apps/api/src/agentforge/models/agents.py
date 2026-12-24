@@ -1,0 +1,204 @@
+from datetime import datetime
+from decimal import Decimal
+from enum import StrEnum
+from uuid import UUID
+
+from sqlalchemy import (
+    ForeignKey,
+    ForeignKeyConstraint,
+    Index,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+    text,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column
+
+from agentforge.gateway.types import ProviderKind
+from agentforge.models.base import Base, IdMixin, TenantMixin, TimestampMixin, str_enum
+
+
+class HealthStatus(StrEnum):
+    UNKNOWN = "unknown"
+    HEALTHY = "healthy"
+    UNHEALTHY = "unhealthy"
+
+
+class RunStatus(StrEnum):
+    QUEUED = "queued"
+    RUNNING = "running"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+
+
+TERMINAL_STATUSES = frozenset({RunStatus.SUCCEEDED, RunStatus.FAILED, RunStatus.CANCELLED})
+
+
+class CallStatus(StrEnum):
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+
+
+def _tenant_fk(column: str, table: str, *, ondelete: str = "CASCADE") -> ForeignKeyConstraint:
+    """Reference a row of the same organization; a cross-tenant reference is impossible."""
+    return ForeignKeyConstraint(
+        ["organization_id", column], [f"{table}.organization_id", f"{table}.id"], ondelete=ondelete
+    )
+
+
+class ModelProviderConfig(TenantMixin, TimestampMixin, Base):
+    __tablename__ = "model_providers"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "id"),
+        UniqueConstraint("organization_id", "name"),
+    )
+
+    name: Mapped[str] = mapped_column(String(120))
+    kind: Mapped[ProviderKind] = mapped_column(str_enum(ProviderKind, "kind"))
+    base_url: Mapped[str | None] = mapped_column(String(500))
+    enabled: Mapped[bool] = mapped_column(server_default=text("true"), default=True)
+    health: Mapped[HealthStatus] = mapped_column(
+        str_enum(HealthStatus, "health"), default=HealthStatus.UNKNOWN, server_default="unknown"
+    )
+    health_message: Mapped[str | None] = mapped_column(String(500))
+    health_checked_at: Mapped[datetime | None]
+
+
+class ProviderCredential(TenantMixin, IdMixin, Base):
+    __tablename__ = "provider_credentials"
+    __table_args__ = (_tenant_fk("provider_id", "model_providers"),)
+
+    provider_id: Mapped[UUID] = mapped_column(unique=True)
+    encrypted_value: Mapped[bytes]
+    last_four: Mapped[str] = mapped_column(String(4))
+    created_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+
+class CatalogModel(TenantMixin, TimestampMixin, Base):
+    __tablename__ = "model_catalog"
+    __table_args__ = (
+        UniqueConstraint("provider_id", "model"),
+        _tenant_fk("provider_id", "model_providers"),
+    )
+
+    provider_id: Mapped[UUID]
+    model: Mapped[str] = mapped_column(String(200))
+    display_name: Mapped[str] = mapped_column(String(200))
+    context_window: Mapped[int | None]
+    # US dollars per million tokens. NULL means unknown, which is not the same as free.
+    input_price: Mapped[Decimal | None] = mapped_column(Numeric(12, 6))
+    output_price: Mapped[Decimal | None] = mapped_column(Numeric(12, 6))
+    cached_input_price: Mapped[Decimal | None] = mapped_column(Numeric(12, 6))
+
+
+class Agent(TenantMixin, TimestampMixin, Base):
+    __tablename__ = "agents"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "id"),
+        _tenant_fk("project_id", "projects"),
+        Index(
+            "uq_agents_active_name",
+            "project_id",
+            "name",
+            unique=True,
+            postgresql_where=text("archived_at IS NULL"),
+        ),
+    )
+
+    project_id: Mapped[UUID] = mapped_column(index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    description: Mapped[str] = mapped_column(String(2000), server_default="", default="")
+    created_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    archived_at: Mapped[datetime | None]
+
+
+class AgentVersion(TenantMixin, IdMixin, Base):
+    """Append-only: the application role has no UPDATE or DELETE privilege on this table."""
+
+    __tablename__ = "agent_versions"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "id"),
+        UniqueConstraint("agent_id", "number"),
+        _tenant_fk("agent_id", "agents"),
+    )
+
+    agent_id: Mapped[UUID]
+    number: Mapped[int]
+    config: Mapped[dict] = mapped_column(JSONB)
+    note: Mapped[str] = mapped_column(String(500), server_default="", default="")
+    created_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+
+class AgentRun(TenantMixin, IdMixin, Base):
+    __tablename__ = "agent_runs"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "id"),
+        UniqueConstraint("organization_id", "created_by", "idempotency_key"),
+        _tenant_fk("project_id", "projects"),
+        _tenant_fk("agent_id", "agents"),
+        _tenant_fk("agent_version_id", "agent_versions"),
+        Index("ix_agent_runs_org_created", "organization_id", "created_at"),
+        Index("ix_agent_runs_agent_created", "agent_id", "created_at"),
+    )
+
+    project_id: Mapped[UUID] = mapped_column(index=True)
+    agent_id: Mapped[UUID]
+    agent_version_id: Mapped[UUID] = mapped_column(index=True)
+    trace_id: Mapped[str] = mapped_column(String(32), unique=True)
+    status: Mapped[RunStatus] = mapped_column(str_enum(RunStatus, "status"))
+    # True when any model call used the mock provider.
+    is_mock: Mapped[bool] = mapped_column(server_default=text("false"), default=False)
+    input: Mapped[str] = mapped_column(Text)
+    output: Mapped[str | None] = mapped_column(Text)
+    error_code: Mapped[str | None] = mapped_column(String(60))
+    error_message: Mapped[str | None] = mapped_column(String(1000))
+    iterations: Mapped[int] = mapped_column(server_default="0", default=0)
+    input_tokens: Mapped[int] = mapped_column(server_default="0", default=0)
+    output_tokens: Mapped[int] = mapped_column(server_default="0", default=0)
+    # NULL when any call used a model without a known price.
+    cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(14, 8))
+    idempotency_key: Mapped[str | None] = mapped_column(String(100))
+    created_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    started_at: Mapped[datetime | None]
+    finished_at: Mapped[datetime | None]
+
+
+class ModelInvocation(TenantMixin, IdMixin, Base):
+    __tablename__ = "model_invocations"
+    __table_args__ = (_tenant_fk("run_id", "agent_runs"),)
+
+    run_id: Mapped[UUID] = mapped_column(index=True)
+    # Kept without a foreign key so history survives removal of a provider.
+    provider_id: Mapped[UUID]
+    provider_kind: Mapped[ProviderKind] = mapped_column(str_enum(ProviderKind, "provider_kind"))
+    model: Mapped[str] = mapped_column(String(200))
+    iteration: Mapped[int]
+    attempt: Mapped[int]
+    status: Mapped[CallStatus] = mapped_column(str_enum(CallStatus, "status"))
+    stop_reason: Mapped[str | None] = mapped_column(String(40))
+    error_code: Mapped[str | None] = mapped_column(String(60))
+    error_message: Mapped[str | None] = mapped_column(String(1000))
+    input_tokens: Mapped[int]
+    output_tokens: Mapped[int]
+    cached_input_tokens: Mapped[int]
+    cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(14, 8))
+    latency_ms: Mapped[int]
+    started_at: Mapped[datetime]
+
+
+class ToolExecution(TenantMixin, IdMixin, Base):
+    __tablename__ = "tool_executions"
+    __table_args__ = (_tenant_fk("run_id", "agent_runs"),)
+
+    run_id: Mapped[UUID] = mapped_column(index=True)
+    iteration: Mapped[int]
+    call_id: Mapped[str] = mapped_column(String(200))
+    tool_name: Mapped[str] = mapped_column(String(200))
+    arguments: Mapped[dict | None] = mapped_column(JSONB)
+    output: Mapped[str] = mapped_column(Text)
+    status: Mapped[CallStatus] = mapped_column(str_enum(CallStatus, "status"))
+    latency_ms: Mapped[int]
+    started_at: Mapped[datetime]
