@@ -33,7 +33,7 @@ export type ConfigForm = z.infer<typeof configSchema>;
 const SEPARATOR = "::";
 type Ref = { provider_id: string; model: string };
 export const refKey = (ref: Ref) => `${ref.provider_id}${SEPARATOR}${ref.model}`;
-function parseRef(key: string): Ref {
+export function parseRef(key: string): Ref {
   // Model names may contain colons (llama3:8b); provider ids are UUIDs and never do.
   const split = key.indexOf(SEPARATOR);
   return { provider_id: key.slice(0, split), model: key.slice(split + SEPARATOR.length) };
