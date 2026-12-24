@@ -9,6 +9,7 @@ Updated 2026-12-25.
 - Model providers with encrypted keys: OpenAI, Anthropic, Gemini, Ollama and a labelled mock
 - Agents with immutable versions, version comparison, fallback models, cost-based routing, limits and
   retries
+- Optional JSON Schema for the final answer, checked by the platform on every provider
 - Runs in a background worker with live streaming, cancellation, a timeline, tokens and estimated cost
 - Overview of runs, success rate, duration and cost
 
@@ -21,8 +22,8 @@ Updated 2026-12-25.
 
 | Suite | Result | Date |
 | --- | --- | --- |
-| API (pytest) | 91 passed | 2026-12-25 |
-| Web units (Vitest) | 18 passed | 2026-12-25 |
+| API (pytest) | 107 passed | 2026-12-25 |
+| Web units (Vitest) | 19 passed | 2026-12-25 |
 | Browser (Playwright): register to run history | 1 passed | 2026-12-25 |
 
 ## Known gaps
@@ -30,7 +31,6 @@ Updated 2026-12-25.
 - **No real model provider has been called.** The adapters are tested against recorded wire formats only.
 - Invitations produce a link to share. Nothing is sent by email, and there is no password recovery, because
   no email service is integrated.
-- The gateway does not support structured output yet.
 - Each run is independent: agents do not remember earlier messages.
 
 ## Required credentials
