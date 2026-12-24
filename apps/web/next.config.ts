@@ -3,6 +3,8 @@ import type { NextConfig } from "next";
 const apiUrl = process.env.API_INTERNAL_URL ?? "http://127.0.0.1:8000";
 
 const nextConfig: NextConfig = {
+  // Set by the Dockerfile. `next start` does not support standalone output.
+  output: process.env.NEXT_OUTPUT === "standalone" ? "standalone" : undefined,
   // Compression would buffer the run event stream. Compress at the edge proxy instead.
   compress: false,
   poweredByHeader: false,

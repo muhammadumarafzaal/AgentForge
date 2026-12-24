@@ -1,4 +1,27 @@
+# `docker compose up -d --wait` starts only PostgreSQL and Redis, for local development.
+# `docker compose --profile app up -d --build --wait` runs the whole application.
 name: agentforge
+
+x-api: &api
+  build: ./apps/api
+  image: agentforge-api
+  profiles: [app]
+  restart: unless-stopped
+  environment: &api-environment
+    ENVIRONMENT: ${ENVIRONMENT:-development}
+    POSTGRES_HOST: postgres
+    POSTGRES_PORT: "5432"
+    POSTGRES_DB: ${POSTGRES_DB}
+    POSTGRES_APP_USER: ${POSTGRES_APP_USER}
+    POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD}
+    REDIS_URL: redis://redis:6379/0
+    JWT_SECRET: ${JWT_SECRET}
+    CREDENTIAL_ENCRYPTION_KEY: ${CREDENTIAL_ENCRYPTION_KEY}
+    OLLAMA_ALLOWED_HOSTS: ${OLLAMA_ALLOWED_HOSTS:-}
+    WEB_ORIGIN: http://localhost:${WEB_PORT:-3000}
+    # Only the web container can reach the API. Trusting its X-Forwarded-For header gives each
+    # visitor their own rate limit.
+    FORWARDED_ALLOW_IPS: 172.16.0.0/12,192.168.0.0/16,10.0.0.0/8
 
 services:
   postgres:
@@ -32,6 +55,59 @@ services:
       interval: 3s
       timeout: 3s
       retries: 20
+
+  migrate:
+    <<: *api
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    environment:
+      <<: *api-environment
+      # The API and the worker never receive the owner password.
+      POSTGRES_OWNER_USER: ${POSTGRES_OWNER_USER}
+      POSTGRES_OWNER_PASSWORD: ${POSTGRES_OWNER_PASSWORD}
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api:
+    <<: *api
+    depends_on: &api-ready
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/readyz', timeout=3)
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  worker:
+    <<: *api
+    command: ["arq", "agentforge.worker.WorkerSettings"]
+    depends_on: *api-ready
+    # Longer than the default 10 s, so a run in progress can record its outcome.
+    stop_grace_period: 30s
+
+  web:
+    build: ./apps/web
+    image: agentforge-web
+    profiles: [app]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3000}:3000"
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/login').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 5s
+      timeout: 5s
+      retries: 12
 
 volumes:
   postgres-data:
