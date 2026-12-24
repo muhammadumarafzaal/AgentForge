@@ -2,8 +2,8 @@
 
 Each phase ends with working, tested software.
 
-- [ ] **1. Foundation:** repository, database, authentication, tenancy, projects, dashboard shell
-- [ ] **2. Agent Studio:** model gateway, agent versions, LangGraph execution, streaming, run history
+- [x] **1. Foundation:** repository, database, authentication, tenancy, projects, dashboard shell
+- [x] **2. Agent Studio:** model gateway, agent versions, LangGraph execution, streaming, run history
 - [ ] **3. Workflow Studio:** visual editor, graph validation, compiler, checkpointing
 - [ ] **4. MCP and Knowledge:** MCP registry, tool permissions, ingestion, retrieval, memory
 - [ ] **5. Evaluation:** golden datasets, metrics, judge, human review, comparisons
