@@ -1,5 +1,5 @@
 from datetime import UTC, datetime, timedelta
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Request, Response
 from sqlalchemy import or_, select, update
@@ -8,9 +8,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from agentforge.api.deps import ACCESS_COOKIE, REFRESH_COOKIE, SessionDep, UserDep
 from agentforge.api.schemas import (
+    AuthOptionsOut,
+    DeviceOut,
     LoginIn,
     MembershipOut,
     PasswordChangeIn,
+    PasswordForgotIn,
+    PasswordResetIn,
     ProfileIn,
     RegisterIn,
     SessionOut,
@@ -18,16 +22,19 @@ from agentforge.api.schemas import (
 )
 from agentforge.core.config import get_settings
 from agentforge.core.db import set_context
-from agentforge.core.errors import Conflict, Unauthenticated
+from agentforge.core.errors import Conflict, NotFound, Unauthenticated
 from agentforge.core.permissions import ROLE_PERMISSIONS
 from agentforge.core.redis import enforce_rate_limit
 from agentforge.core.security import (
     create_access_token,
     hash_password,
     hash_token,
+    matches_fingerprint,
     new_token,
+    read_reset_token,
     verify_password,
 )
+from agentforge.execution.queue import get_queue
 from agentforge.models import AuthSession, Organization, OrganizationMember, User
 from agentforge.services.identity import create_organization
 
@@ -75,13 +82,14 @@ def _clear_cookies(response: Response) -> None:
     response.delete_cookie(REFRESH_COOKIE, path=REFRESH_PATH)
 
 
-def _start_session(session: AsyncSession, response: Response, user: User) -> None:
+def _start_session(session: AsyncSession, request: Request, response: Response, user: User) -> None:
     token = new_token()
     auth = AuthSession(
         id=uuid4(),
         user_id=user.id,
         refresh_token_hash=hash_token(token),
         expires_at=datetime.now(UTC) + timedelta(days=get_settings().session_days),
+        user_agent=request.headers.get("user-agent", "")[:300] or None,
     )
     session.add(auth)
     _set_access(response, auth)
@@ -129,7 +137,7 @@ async def register(
     await create_organization(
         session, user_id=user.id, name=body.organization_name or f"{body.name}'s organization"
     )
-    _start_session(session, response, user)
+    _start_session(session, request, response, user)
     await session.commit()
     await session.refresh(user)
     return await _session_out(session, user)
@@ -147,7 +155,7 @@ async def login(
     assert user is not None  # noqa: S101 - verify_password is False for an unknown user
     if not user.is_active:
         raise Unauthenticated("Incorrect email or password.", code="invalid_credentials")
-    _start_session(session, response, user)
+    _start_session(session, request, response, user)
     await session.commit()
     await set_context(session, user_id=user.id)
     return await _session_out(session, user)
@@ -230,4 +238,89 @@ async def change_password(body: PasswordChangeIn, session: SessionDep, current: 
         )
         .values(revoked_at=datetime.now(UTC))
     )
+    await session.commit()
+
+
+@router.get("/options")
+async def options() -> AuthOptionsOut:
+    return AuthOptionsOut(password_recovery=get_settings().email_enabled)
+
+
+@router.post("/password/forgot", status_code=202)
+async def forgot_password(body: PasswordForgotIn, request: Request) -> None:
+    """Always answers the same way. The worker finds out whether the account exists."""
+    if not get_settings().email_enabled:
+        raise NotFound(
+            "Password recovery needs an email server, which is not configured.",
+            code="email_unavailable",
+        )
+    await enforce_rate_limit("forgot-ip", _client_ip(request), limit=20, window_seconds=3600)
+    await enforce_rate_limit("forgot", hash_token(body.email), limit=3, window_seconds=3600)
+    await get_queue().enqueue_job("send_password_reset", body.email)
+
+
+@router.post("/password/reset", status_code=204)
+async def reset_password(body: PasswordResetIn, request: Request, session: SessionDep) -> None:
+    await enforce_rate_limit("reset-ip", _client_ip(request), limit=20, window_seconds=300)
+    invalid = Unauthenticated(
+        "This link is invalid or has expired. Request a new one.", code="invalid_reset_link"
+    )
+    claims = read_reset_token(body.token)
+    if claims is None:
+        raise invalid
+    user_id, fingerprint = claims
+    # The lock makes two simultaneous uses of one link take turns, so only the first succeeds.
+    user = await session.scalar(select(User).where(User.id == user_id).with_for_update())
+    if (
+        user is None
+        or not user.is_active
+        or not matches_fingerprint(user.password_hash, fingerprint)
+    ):
+        raise invalid
+    user.password_hash = hash_password(body.new_password)
+    await session.execute(
+        update(AuthSession)
+        .where(AuthSession.user_id == user.id, AuthSession.revoked_at.is_(None))
+        .values(revoked_at=datetime.now(UTC))
+    )
+    await session.commit()
+
+
+@router.get("/sessions")
+async def list_sessions(session: SessionDep, current: UserDep) -> list[DeviceOut]:
+    rows = await session.scalars(
+        select(AuthSession)
+        .where(
+            AuthSession.user_id == current.user.id,
+            AuthSession.revoked_at.is_(None),
+            AuthSession.expires_at > datetime.now(UTC),
+        )
+        .order_by(AuthSession.created_at.desc())
+    )
+    return [
+        DeviceOut(
+            id=row.id,
+            user_agent=row.user_agent,
+            created_at=row.created_at,
+            last_used_at=row.rotated_at or row.created_at,
+            current=row.id == current.session_id,
+        )
+        for row in rows
+    ]
+
+
+@router.delete("/sessions/{session_id}", status_code=204)
+async def revoke_session(session_id: UUID, session: SessionDep, current: UserDep) -> None:
+    revoked = await session.scalar(
+        update(AuthSession)
+        .where(
+            AuthSession.id == session_id,
+            AuthSession.user_id == current.user.id,
+            AuthSession.revoked_at.is_(None),
+        )
+        .values(revoked_at=datetime.now(UTC))
+        .returning(AuthSession.id)
+    )
+    if revoked is None:
+        raise NotFound("Session not found.")
     await session.commit()

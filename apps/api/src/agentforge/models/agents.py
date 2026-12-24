@@ -72,7 +72,7 @@ class ProviderCredential(TenantMixin, IdMixin, Base):
     __table_args__ = (_tenant_fk("provider_id", "model_providers"),)
 
     provider_id: Mapped[UUID] = mapped_column(unique=True)
-    encrypted_value: Mapped[bytes]
+    encrypted_value: Mapped[bytes] = mapped_column(info={"encrypted": True})
     last_four: Mapped[str] = mapped_column(String(4))
     created_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
 

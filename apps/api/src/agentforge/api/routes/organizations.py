@@ -26,6 +26,7 @@ from agentforge.core.redis import enforce_rate_limit
 from agentforge.core.security import hash_token, new_token
 from agentforge.models import AuditLog, Invitation, Organization, OrganizationMember, User
 from agentforge.services.audit import record_audit
+from agentforge.services.email import enqueue_email
 from agentforge.services.identity import create_organization
 
 router = APIRouter(prefix="/organizations", tags=["organizations"])
@@ -173,6 +174,8 @@ async def list_invitations(ctx: MembersCtx) -> list[InvitationOut]:
 async def invite(body: InvitationIn, ctx: MembersCtx) -> InvitationCreatedOut:
     if not can_assign(ctx.role, body.role):
         raise Forbidden("You cannot grant a role higher than your own.")
+    # Each invitation may send an email to an address of the sender's choice.
+    await enforce_rate_limit("invite", str(ctx.org_id), limit=50, window_seconds=3600)
     already = await ctx.session.scalar(
         select(OrganizationMember.id)
         .join(User, User.id == OrganizationMember.user_id)
@@ -204,9 +207,21 @@ async def invite(body: InvitationIn, ctx: MembersCtx) -> InvitationCreatedOut:
     )
     await ctx.session.commit()
     await ctx.session.refresh(invitation)
+    settings = get_settings()
+    accept_url = f"{settings.web_origin}/invite#{token}"
+    if settings.email_enabled:
+        organization = await ctx.session.get_one(Organization, ctx.org_id)
+        await enqueue_email(
+            body.email,
+            f"Join {organization.name} on AgentForge",
+            f"{ctx.user.name} invited you to join {organization.name} on AgentForge.\n\n"
+            f"To accept, open this link within {INVITATION_TTL.days} days and sign in with this "
+            f"email address:\n\n{accept_url}\n",
+        )
     return InvitationCreatedOut(
         **InvitationOut.model_validate(invitation).model_dump(),
-        accept_url=f"{get_settings().web_origin}/invite#{token}",
+        accept_url=accept_url,
+        emailed=settings.email_enabled,
     )
 
 

@@ -1,22 +1,58 @@
 """Execution worker. Start with `arq agentforge.worker.WorkerSettings`."""
 
+import asyncio
+import json
+import smtplib
 from typing import Any
 from uuid import UUID
 
 import structlog
+from arq import Retry, func
 from arq.connections import RedisSettings
+from sqlalchemy import select
 
 from agentforge.core.config import get_settings
-from agentforge.core.db import get_engine
+from agentforge.core.db import get_engine, session_scope
 from agentforge.core.logging import configure_logging
 from agentforge.core.redis import get_redis
+from agentforge.core.security import create_reset_token, decrypt_secret
 from agentforge.execution.runner import RunExecutor
+from agentforge.models import User
+from agentforge.services.email import deliver, enqueue_email
+
+log = structlog.get_logger()
 
 
 async def run_agent(_ctx: dict[str, Any], org_id: str, run_id: str) -> None:
     structlog.contextvars.clear_contextvars()
     structlog.contextvars.bind_contextvars(run_id=run_id)
     await RunExecutor(UUID(org_id), UUID(run_id)).execute()
+
+
+async def send_email(ctx: dict[str, Any], payload: bytes) -> None:
+    message = json.loads(decrypt_secret(payload))
+    try:
+        await asyncio.to_thread(deliver, **message)
+    except (OSError, smtplib.SMTPException) as exc:
+        # Neither the address nor the text is logged.
+        log.warning("email_failed", error=type(exc).__name__, attempt=ctx["job_try"])
+        raise Retry(defer=30 * ctx["job_try"]) from None
+
+
+async def send_password_reset(_ctx: dict[str, Any], email: str) -> None:
+    async with session_scope() as session:
+        user = await session.scalar(select(User).where(User.email == email, User.is_active))
+    if user is None:
+        return
+    token = create_reset_token(user.id, user.password_hash)
+    await enqueue_email(
+        user.email,
+        "Reset your AgentForge password",
+        f"Hello {user.name},\n\n"
+        "Someone asked to reset the password of your AgentForge account. To choose a new one, open "
+        f"this link within 30 minutes:\n\n{get_settings().web_origin}/reset#{token}\n\n"
+        "If this was not you, ignore this message. Your password has not changed.\n",
+    )
 
 
 async def startup(_ctx: dict[str, Any]) -> None:
@@ -29,7 +65,7 @@ async def shutdown(_ctx: dict[str, Any]) -> None:
 
 
 class WorkerSettings:
-    functions = [run_agent]
+    functions = [run_agent, func(send_email, max_tries=5), send_password_reset]
     on_startup = startup
     on_shutdown = shutdown
     redis_settings = RedisSettings.from_dsn(get_settings().redis_url)

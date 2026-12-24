@@ -27,6 +27,7 @@ class AuthSession(IdMixin, Base):
     # The token replaced by the last rotation. Presenting it later signals theft.
     previous_token_hash: Mapped[str | None] = mapped_column(String(64), index=True)
     rotated_at: Mapped[datetime | None]
+    user_agent: Mapped[str | None] = mapped_column(String(300))
     expires_at: Mapped[datetime]
     revoked_at: Mapped[datetime | None]
 

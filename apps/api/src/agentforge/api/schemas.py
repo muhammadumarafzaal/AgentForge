@@ -59,6 +59,28 @@ class PasswordChangeIn(Input):
     new_password: Password
 
 
+class PasswordForgotIn(Input):
+    email: Email
+
+
+class PasswordResetIn(Input):
+    token: Annotated[str, StringConstraints(max_length=2000)]
+    new_password: Password
+
+
+class AuthOptionsOut(BaseModel):
+    # False when no email server is configured.
+    password_recovery: bool
+
+
+class DeviceOut(BaseModel):
+    id: UUID
+    user_agent: str | None
+    created_at: datetime
+    last_used_at: datetime
+    current: bool
+
+
 class UserOut(Output):
     id: UUID
     email: str
@@ -114,8 +136,10 @@ class InvitationOut(Output):
 
 
 class InvitationCreatedOut(InvitationOut):
-    # Shown once. AgentForge does not send email yet, so the inviter shares the link.
+    # Shown once.
     accept_url: str
+    # False when no email server is configured, so the inviter has to share the link.
+    emailed: bool
 
 
 class InvitationAcceptIn(Input):

@@ -18,6 +18,12 @@ x-api: &api
     JWT_SECRET: ${JWT_SECRET}
     CREDENTIAL_ENCRYPTION_KEY: ${CREDENTIAL_ENCRYPTION_KEY}
     OLLAMA_ALLOWED_HOSTS: ${OLLAMA_ALLOWED_HOSTS:-}
+    SMTP_HOST: ${SMTP_HOST:-}
+    SMTP_PORT: ${SMTP_PORT:-587}
+    SMTP_SECURITY: ${SMTP_SECURITY:-starttls}
+    SMTP_USERNAME: ${SMTP_USERNAME:-}
+    SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+    EMAIL_FROM: ${EMAIL_FROM:-}
     WEB_ORIGIN: http://localhost:${WEB_PORT:-3000}
     # Only the web container can reach the API. Trusting its X-Forwarded-For header gives each
     # visitor their own rate limit.

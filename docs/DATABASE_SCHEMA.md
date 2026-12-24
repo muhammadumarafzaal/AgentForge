@@ -112,6 +112,7 @@ erDiagram
 | refresh_token_hash | VARCHAR(64) |  |  |
 | previous_token_hash | VARCHAR(64) | yes |  |
 | rotated_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| user_agent | VARCHAR(300) | yes |  |
 | expires_at | TIMESTAMP WITH TIME ZONE |  |  |
 | revoked_at | TIMESTAMP WITH TIME ZONE | yes |  |
 | id | UUID |  |  |

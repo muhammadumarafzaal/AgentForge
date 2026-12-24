@@ -4,7 +4,7 @@ from typing import Literal
 from urllib.parse import quote
 
 from cryptography.fernet import Fernet
-from pydantic import SecretStr, field_validator
+from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[5]
@@ -36,6 +36,14 @@ class Settings(BaseSettings):
 
     web_origin: str = "http://localhost:3000"
 
+    # Email is off, and features that need it are hidden, until smtp_host is set.
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_security: Literal["starttls", "tls", "none"] = "starttls"
+    smtp_username: str = ""
+    smtp_password: SecretStr | None = None
+    email_from: str = ""
+
     @field_validator("jwt_secret")
     @classmethod
     def _strong_secret(cls, value: SecretStr) -> SecretStr:
@@ -47,11 +55,24 @@ class Settings(BaseSettings):
     @classmethod
     def _valid_fernet_key(cls, value: SecretStr) -> SecretStr:
         try:
-            Fernet(value.get_secret_value())
+            for key in value.get_secret_value().split(","):
+                Fernet(key)
         except ValueError:
             # Raised without the original message so the key never reaches a log.
-            raise ValueError("CREDENTIAL_ENCRYPTION_KEY must be a Fernet key") from None
+            raise ValueError(
+                "CREDENTIAL_ENCRYPTION_KEY must be a Fernet key, or several separated by commas"
+            ) from None
         return value
+
+    @model_validator(mode="after")
+    def _sender_for_email(self) -> "Settings":
+        if self.smtp_host and not self.email_from:
+            raise ValueError("EMAIL_FROM is required when SMTP_HOST is set")
+        return self
+
+    @property
+    def email_enabled(self) -> bool:
+        return bool(self.smtp_host)
 
     @property
     def cookie_secure(self) -> bool:

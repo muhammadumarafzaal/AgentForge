@@ -8,12 +8,14 @@ from uuid import UUID
 import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
-from cryptography.fernet import Fernet, InvalidToken
+from cryptography.fernet import Fernet, InvalidToken, MultiFernet
 
 from agentforge.core.config import get_settings
 
 _hasher = PasswordHasher()
 _ALGORITHM = "HS256"
+_RESET_AUDIENCE = "password-reset"
+RESET_TTL = timedelta(minutes=30)
 
 
 def hash_password(password: str) -> str:
@@ -73,13 +75,53 @@ def decode_access_token(token: str) -> tuple[UUID, UUID] | None:
         return None
 
 
+def _fingerprint(password_hash: str) -> str:
+    return hashlib.sha256(password_hash.encode()).hexdigest()[:32]
+
+
+def create_reset_token(user_id: UUID, password_hash: str) -> str:
+    """A link that works once: using it changes the password hash it is tied to."""
+    claims = {
+        "sub": str(user_id),
+        "aud": _RESET_AUDIENCE,
+        "pwd": _fingerprint(password_hash),
+        "exp": datetime.now(UTC) + RESET_TTL,
+    }
+    return jwt.encode(claims, get_settings().jwt_secret.get_secret_value(), algorithm=_ALGORITHM)
+
+
+def read_reset_token(token: str) -> tuple[UUID, str] | None:
+    """Return (user_id, password fingerprint), or None when the token is invalid or expired."""
+    try:
+        claims = jwt.decode(
+            token,
+            get_settings().jwt_secret.get_secret_value(),
+            algorithms=[_ALGORITHM],
+            audience=_RESET_AUDIENCE,
+            options={"require": ["sub", "aud", "pwd", "exp"]},
+        )
+        return UUID(claims["sub"]), str(claims["pwd"])
+    except (jwt.InvalidTokenError, ValueError):
+        return None
+
+
+def matches_fingerprint(password_hash: str, fingerprint: str) -> bool:
+    return hmac.compare_digest(_fingerprint(password_hash), fingerprint)
+
+
 @lru_cache
-def _fernet() -> Fernet:
-    return Fernet(get_settings().credential_encryption_key.get_secret_value())
+def _fernet() -> MultiFernet:
+    """Encrypts with the first key and decrypts with any of them, so keys can be rotated."""
+    keys = get_settings().credential_encryption_key.get_secret_value().split(",")
+    return MultiFernet([Fernet(key) for key in keys])
 
 
 def encrypt_secret(value: str) -> bytes:
     return _fernet().encrypt(value.encode())
+
+
+def rotate_secret(value: bytes) -> bytes:
+    return _fernet().rotate(value)
 
 
 def decrypt_secret(value: bytes) -> str:

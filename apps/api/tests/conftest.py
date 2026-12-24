@@ -29,6 +29,7 @@ for key, value in dotenv_values(API_ROOT.parent.parent / ".env").items():
     if value is not None:
         os.environ.setdefault(key, value)
 os.environ["ENVIRONMENT"] = "test"
+os.environ["SMTP_HOST"] = ""
 os.environ["OLLAMA_ALLOWED_HOSTS"] = "localhost:11434"
 os.environ["POSTGRES_DB"] = f"agentforge_test_{SLOT}_{WORKER}"
 REDIS_INDEX = 8 + SLOT * 8 + WORKER_INDEX
