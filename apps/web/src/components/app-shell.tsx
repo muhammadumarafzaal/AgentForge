@@ -53,16 +53,13 @@ const NAV: NavItem[] = [
   { href: "/runs", label: "Runs", icon: Activity },
   { href: "/observability", label: "Observability", icon: ListTree },
   { href: "/approvals", label: "Approvals", icon: ShieldCheck },
+  { href: "/evaluation", label: "Evaluation Lab", icon: FlaskConical },
   { href: "/deployments", label: "Deployments", icon: Rocket },
   { href: "/knowledge", label: "Knowledge Hub", icon: BookOpen },
   { href: "/mcp", label: "MCP Registry", icon: Server },
   { href: "/integrations", label: "Integrations", icon: Plug },
   { href: "/usage", label: "Usage and Billing", icon: CreditCard },
   { href: "/settings", label: "Settings", icon: Settings },
-];
-
-const PLANNED: Omit<NavItem, "href">[] = [
-  { label: "Evaluation Lab", icon: FlaskConical },
 ];
 
 function PendingCount() {
@@ -103,20 +100,6 @@ function Navigation({ onNavigate }: { onNavigate?: () => void }) {
             </li>
           );
         })}
-      </ul>
-      <h2 className="mt-6 mb-1.5 px-2.5 text-xs font-medium text-muted-foreground">
-        Not available yet
-      </h2>
-      <ul className="space-y-0.5">
-        {PLANNED.map(({ label, icon: Icon }) => (
-          <li
-            key={label}
-            className="flex h-8 items-center gap-2.5 px-2.5 text-sm text-muted-foreground/70"
-          >
-            <Icon className="size-4" aria-hidden />
-            {label}
-          </li>
-        ))}
       </ul>
     </nav>
   );

@@ -46,7 +46,10 @@ class Organization(TimestampMixin, Base):
 
     name: Mapped[str] = mapped_column(String(120))
     # Finished runs are deleted after this time, with everything they recorded. NULL keeps them.
+    # Runs of experiments stay as long as their experiment.
     run_retention_days: Mapped[int | None]
+    # Set when an owner deleted the organization. A job removes everything after this time.
+    deletion_at: Mapped[datetime | None]
 
 
 class OrganizationMember(TenantMixin, TimestampMixin, Base):

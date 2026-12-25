@@ -146,6 +146,7 @@ class AgentRun(TenantMixin, IdMixin, Base):
         _tenant_fk("agent_version_id", "agent_versions"),
         _tenant_fk("node_execution_id", "node_executions"),
         _tenant_fk("thread_id", "conversation_threads", ondelete="NO ACTION"),
+        _tenant_fk("experiment_id", "experiments"),
         Index("ix_agent_runs_org_created", "organization_id", "created_at"),
         # A conversation has one turn at a time, so no turn can miss the one before it.
         Index(
@@ -200,6 +201,8 @@ class AgentRun(TenantMixin, IdMixin, Base):
     api_key_id: Mapped[UUID | None]
     # Set when a workflow node started the run.
     node_execution_id: Mapped[UUID | None] = mapped_column(index=True)
+    # Set when an experiment started the run. Such runs are left out of usage figures.
+    experiment_id: Mapped[UUID | None] = mapped_column(index=True)
     # The encrypted conversation of a run that waits for an approval.
     paused_state: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
     created_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
@@ -212,13 +215,17 @@ class ModelInvocation(TenantMixin, IdMixin, Base):
     __table_args__ = (
         _tenant_fk("run_id", "agent_runs"),
         _tenant_fk("node_execution_id", "node_executions"),
-        CheckConstraint("num_nonnulls(run_id, node_execution_id) = 1", name="one_caller"),
+        _tenant_fk("experiment_result_id", "experiment_results"),
+        CheckConstraint(
+            "num_nonnulls(run_id, node_execution_id, experiment_result_id) = 1", name="one_caller"
+        ),
         Index("ix_model_invocations_org_created", "organization_id", "created_at"),
     )
 
-    # An agent run, or a workflow node that calls a model directly.
+    # An agent run, a workflow node that calls a model directly, or a judge of an experiment.
     run_id: Mapped[UUID | None] = mapped_column(index=True)
     node_execution_id: Mapped[UUID | None] = mapped_column(index=True)
+    experiment_result_id: Mapped[UUID | None] = mapped_column(index=True)
     # Kept without a foreign key so history survives removal of a provider.
     provider_id: Mapped[UUID]
     provider_kind: Mapped[ProviderKind] = mapped_column(str_enum(ProviderKind, "provider_kind"))

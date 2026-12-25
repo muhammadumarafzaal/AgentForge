@@ -59,6 +59,7 @@ async def overview(
         AgentRun.organization_id == ctx.org_id,
         AgentRun.project_id.in_(visible_projects(ctx).with_only_columns(Project.id)),
         AgentRun.created_at >= since,
+        AgentRun.experiment_id.is_(None),
     )
     succeeded = func.count().filter(AgentRun.status == RunStatus.SUCCEEDED)
     failed = func.count().filter(AgentRun.status == RunStatus.FAILED)
@@ -95,7 +96,12 @@ async def overview(
         _, ok, bad, tokens = by_day.get(date, (date, 0, 0, 0))
         daily.append(DailyUsageOut(day=date, succeeded=ok, failed=bad, tokens=tokens))
 
-    recent = visible_runs(ctx).order_by(AgentRun.created_at.desc(), AgentRun.id).limit(6)
+    recent = (
+        visible_runs(ctx)
+        .where(AgentRun.experiment_id.is_(None))
+        .order_by(AgentRun.created_at.desc(), AgentRun.id)
+        .limit(6)
+    )
     return OverviewOut(
         days=days,
         projects=projects or 0,

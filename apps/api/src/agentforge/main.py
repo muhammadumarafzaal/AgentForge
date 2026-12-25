@@ -10,13 +10,17 @@ from agentforge.api.routes import (
     api_keys,
     approvals,
     auth,
+    datasets,
     deployments,
+    evaluators,
+    experiments,
     invoke,
     knowledge,
     mcp,
     memories,
     metrics,
     observability,
+    organization_data,
     organizations,
     overview,
     projects,
@@ -63,6 +67,7 @@ def create_app() -> FastAPI:
     for module in (
         auth,
         organizations,
+        organization_data,
         workspaces,
         projects,
         providers,
@@ -82,6 +87,9 @@ def create_app() -> FastAPI:
         memories,
         threads,
         observability,
+        datasets,
+        evaluators,
+        experiments,
     ):
         api.include_router(module.router)
     app.include_router(api)

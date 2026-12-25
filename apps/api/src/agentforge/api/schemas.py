@@ -16,7 +16,7 @@ from pydantic import (
 from agentforge.core.permissions import Permission, Role
 from agentforge.execution.config import AgentConfig
 from agentforge.gateway.types import ProviderKind
-from agentforge.models import CallStatus, HealthStatus, RunStatus
+from agentforge.models import CallStatus, ExportStatus, HealthStatus, RunStatus
 
 Email = Annotated[EmailStr, AfterValidator(str.lower)]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
@@ -91,6 +91,8 @@ class UserOut(Output):
 class MembershipOut(BaseModel):
     organization_id: UUID
     organization_name: str
+    # When everything in the organization will be deleted, if an owner asked for it.
+    deletion_at: datetime | None
     role: Role
     permissions: list[Permission]
 
@@ -107,7 +109,22 @@ class OrganizationIn(Input):
 class OrganizationOut(Output):
     id: UUID
     name: str
+    deletion_at: datetime | None
     created_at: datetime
+
+
+class OrganizationDeletionIn(Input):
+    # Both make sure that this is meant, and meant by the person who is signed in.
+    name: Annotated[str, StringConstraints(max_length=200)]
+    password: Annotated[str, StringConstraints(max_length=128)]
+
+
+class DataExportOut(BaseModel):
+    id: UUID
+    status: ExportStatus
+    size_bytes: int | None
+    created_at: datetime
+    expires_at: datetime
 
 
 class MemberOut(BaseModel):
@@ -338,6 +355,8 @@ class RunSummaryOut(BaseModel):
     input_tokens: int
     output_tokens: int
     cost_usd: Decimal | None
+    # The experiment that started this run.
+    experiment_id: UUID | None = None
     created_at: datetime
     started_at: datetime | None
     finished_at: datetime | None

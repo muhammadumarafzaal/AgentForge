@@ -149,12 +149,18 @@ class EmbeddingInvocation(TenantMixin, IdMixin, Base):
     __table_args__ = (
         _tenant_fk("run_id", "agent_runs"),
         _tenant_fk("node_execution_id", "node_executions"),
+        _tenant_fk("experiment_result_id", "experiment_results"),
+        CheckConstraint(
+            "num_nonnulls(knowledge_base_id, experiment_result_id) = 1", name="one_purpose"
+        ),
         Index("ix_embedding_invocations_org_created", "organization_id", "created_at"),
     )
 
     # Kept without foreign keys so usage survives removal of what caused it.
-    knowledge_base_id: Mapped[UUID] = mapped_column(index=True)
+    knowledge_base_id: Mapped[UUID | None] = mapped_column(index=True)
     document_id: Mapped[UUID | None]
+    # Set when an experiment compared two texts.
+    experiment_result_id: Mapped[UUID | None] = mapped_column(index=True)
     provider_id: Mapped[UUID]
     # The agent run or the workflow step that searched, if any.
     run_id: Mapped[UUID | None] = mapped_column(index=True)

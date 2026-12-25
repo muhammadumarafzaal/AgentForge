@@ -41,10 +41,11 @@ _MAX_BACKOFF_SECONDS = 30.0
 
 @dataclass(frozen=True)
 class EmbeddingTarget:
-    """What a knowledge base is pinned to, with everything needed to call it."""
+    """An embedding model with everything needed to call it."""
 
     org_id: UUID
-    knowledge_base_id: UUID
+    # None when the texts belong to no knowledge base.
+    knowledge_base_id: UUID | None
     provider_id: UUID
     kind: ProviderKind
     model: str
@@ -56,6 +57,26 @@ class EmbeddingTarget:
 
 
 async def load_target(session: AsyncSession, base: KnowledgeBase) -> EmbeddingTarget:
+    """The model a knowledge base is pinned to."""
+    return await load_embedding_model(
+        session,
+        base.organization_id,
+        base.embedding_provider_id,
+        base.embedding_model,
+        base.dimensions,
+        knowledge_base_id=base.id,
+    )
+
+
+async def load_embedding_model(
+    session: AsyncSession,
+    org_id: UUID,
+    provider_id: UUID,
+    model: str,
+    dimensions: int,
+    *,
+    knowledge_base_id: UUID | None = None,
+) -> EmbeddingTarget:
     row = (
         await session.execute(
             select(ModelProviderConfig, ProviderCredential.encrypted_value, CatalogModel)
@@ -63,11 +84,11 @@ async def load_target(session: AsyncSession, base: KnowledgeBase) -> EmbeddingTa
             .outerjoin(
                 CatalogModel,
                 (CatalogModel.provider_id == ModelProviderConfig.id)
-                & (CatalogModel.model == base.embedding_model),
+                & (CatalogModel.model == model),
             )
             .where(
-                ModelProviderConfig.id == base.embedding_provider_id,
-                ModelProviderConfig.organization_id == base.organization_id,
+                ModelProviderConfig.id == provider_id,
+                ModelProviderConfig.organization_id == org_id,
                 ModelProviderConfig.enabled,
             )
         )
@@ -75,17 +96,17 @@ async def load_target(session: AsyncSession, base: KnowledgeBase) -> EmbeddingTa
     if row is None:
         raise ProviderError(
             ErrorKind.INVALID_REQUEST,
-            "The embedding provider of this knowledge base was removed or disabled.",
+            "The embedding provider was removed or disabled.",
         )
     provider, encrypted, catalog = row
-    default = default_price(provider.kind, base.embedding_model)
+    default = default_price(provider.kind, model)
     return EmbeddingTarget(
-        org_id=base.organization_id,
-        knowledge_base_id=base.id,
+        org_id=org_id,
+        knowledge_base_id=knowledge_base_id,
         provider_id=provider.id,
         kind=provider.kind,
-        model=base.embedding_model,
-        dimensions=base.dimensions,
+        model=model,
+        dimensions=dimensions,
         price=catalog.input_price if catalog else default.input if default else None,
         api_key=decrypt_secret(encrypted) if encrypted else None,
         base_url=provider.base_url,
@@ -124,12 +145,14 @@ class Embedder:
         document_id: UUID | None = None,
         run_id: UUID | None = None,
         node_execution_id: UUID | None = None,
+        experiment_result_id: UUID | None = None,
         factory: EmbedderFactory = build_embedder,
     ) -> None:
         self._target = target
         self._document_id = document_id
         self._run_id = run_id
         self._node_execution_id = node_execution_id
+        self._experiment_result_id = experiment_result_id
         self._client = factory(target.kind, api_key=target.api_key, base_url=target.base_url)
 
     async def __aenter__(self) -> "Embedder":
@@ -183,6 +206,7 @@ class Embedder:
                     node_execution_id=self._node_execution_id,
                     parent_id=spans.current_parent(),
                     started_at=started_at,
+                    experiment_result_id=self._experiment_result_id,
                     provider_id=target.provider_id,
                     provider_kind=target.kind,
                     model=target.model,

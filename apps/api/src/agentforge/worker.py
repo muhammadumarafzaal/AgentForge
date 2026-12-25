@@ -17,6 +17,7 @@ from agentforge.core.db import get_engine, session_scope
 from agentforge.core.logging import configure_logging
 from agentforge.core.redis import get_redis
 from agentforge.core.security import create_reset_token, decrypt_secret
+from agentforge.evaluation.runner import ExperimentExecutor
 from agentforge.execution import spans
 from agentforge.execution.mcp.jobs import check_mcp_server, try_mcp_tool
 from agentforge.execution.runner import RunExecutor
@@ -24,6 +25,8 @@ from agentforge.knowledge.ingestion import ingest_document
 from agentforge.models import User
 from agentforge.services.approvals import expire, notify_workflow
 from agentforge.services.email import deliver, enqueue_email
+from agentforge.services.exports import build_export
+from agentforge.services.lifecycle import delete_due_organizations, remove_expired_exports
 from agentforge.services.retention import purge_expired_runs
 from agentforge.services.trace_export import export_finished_traces
 from agentforge.services.webhooks import deliver as attempt_delivery
@@ -97,6 +100,21 @@ async def ingest(_ctx: dict[str, Any], org_id: str, document_id: str, generation
     await ingest_document(UUID(org_id), UUID(document_id), generation)
 
 
+async def run_experiment(_ctx: dict[str, Any], org_id: str, experiment_id: str) -> None:
+    structlog.contextvars.clear_contextvars()
+    structlog.contextvars.bind_contextvars(experiment_id=experiment_id)
+    await ExperimentExecutor(UUID(org_id), UUID(experiment_id)).execute()
+
+
+async def export_data(_ctx: dict[str, Any], org_id: str, export_id: str) -> None:
+    await build_export(UUID(org_id), UUID(export_id))
+
+
+async def remove_scheduled(_ctx: dict[str, Any]) -> None:
+    await remove_expired_exports()
+    await delete_due_organizations()
+
+
 async def purge_memories(_ctx: dict[str, Any]) -> None:
     async with session_scope() as session:
         purged = await session.scalar(text("SELECT purge_expired_memories()"))
@@ -136,11 +154,14 @@ class WorkerSettings:
         check_mcp_server,
         try_mcp_tool,
         ingest,
+        run_experiment,
+        export_data,
         deliver_webhook,
     ]
     # arq declares the context as a keyword argument, which it never uses as one.
     cron_jobs = [
         cron(purge_memories, minute=17),  # type: ignore[arg-type]
+        cron(remove_scheduled, minute=37),  # type: ignore[arg-type]
         cron(send_due_webhooks, second={0, 30}),  # type: ignore[arg-type]
         cron(purge_runs, minute=43),  # type: ignore[arg-type]
         cron(export_traces, second={15, 45}),  # type: ignore[arg-type]

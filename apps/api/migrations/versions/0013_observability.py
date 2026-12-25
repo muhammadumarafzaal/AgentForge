@@ -9,8 +9,8 @@ from sqlalchemy.dialects import postgresql
 from agentforge.core.config import get_settings
 from agentforge.core.rls import protect
 
-revision: str = "0012"
-down_revision: str | Sequence[str] | None = "0010"
+revision: str = "0013"
+down_revision: str | Sequence[str] | None = "0012"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
@@ -172,6 +172,8 @@ def upgrade() -> None:
             SELECT r.id FROM agent_runs r JOIN organizations o ON o.id = r.organization_id
             WHERE r.status IN ('succeeded', 'failed', 'cancelled')
               AND r.node_execution_id IS NULL
+              -- The results of an experiment need its runs.
+              AND r.experiment_id IS NULL
               AND r.created_at < now() - make_interval(days => o.run_retention_days)
               AND coalesce(r.finished_at, r.created_at)
                   < now() - make_interval(days => o.run_retention_days)
