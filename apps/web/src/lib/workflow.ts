@@ -200,19 +200,21 @@ export function runInput(fields: InputField[], values: Record<string, string>) {
   return input;
 }
 
-/** The nodes in reading order: along the connections from Start, then whatever is not connected. */
+/** The nodes in reading order: each after the ones leading to it, except where a loop goes back. */
 export function readingOrder({ nodes, edges }: WorkflowDefinition): WorkflowNode[] {
   const byId = new Map(nodes.map((node) => [node.id, node]));
   const seen = new Set<string>();
-  const queue = [...nodes.filter((n) => n.type === "start"), ...nodes].map((n) => n.id);
   const ordered: WorkflowNode[] = [];
-  while (queue.length > 0) {
-    const id = queue.shift()!;
+  const visit = (id: string) => {
     const node = byId.get(id);
-    if (!node || seen.has(id)) continue;
+    if (!node || seen.has(id)) return;
     seen.add(id);
-    ordered.push(node);
-    queue.unshift(...edges.filter((e) => e.source === id).map((e) => e.target));
-  }
-  return ordered;
+    // Backwards, because a node is put in front of everything it leads to.
+    for (const edge of edges.filter((e) => e.source === id).reverse()) visit(edge.target);
+    ordered.unshift(node);
+  };
+  for (const node of nodes) if (node.type === "start") visit(node.id);
+  const connected = ordered.splice(0);
+  for (const node of [...nodes].reverse()) visit(node.id);
+  return [...connected, ...ordered];
 }

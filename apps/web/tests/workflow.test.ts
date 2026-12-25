@@ -170,6 +170,28 @@ describe("workflow definitions", () => {
     ]);
   });
 
+  it("lists a step after every branch that leads to it", () => {
+    const definition = starterDefinition();
+    for (const type of ["parallel", "tool", "llm", "join"] as const)
+      definition.nodes.push(createNode(type, new Set(), { x: 0, y: 0 }));
+    definition.edges = [
+      ["start", "parallel"],
+      ["parallel", "tool"],
+      ["parallel", "llm"],
+      ["tool", "join"],
+      ["llm", "join"],
+      ["join", "end"],
+    ].map(([source, target]) => ({ id: `${source}-${target}`, source, target }));
+    expect(readingOrder(definition).map((node) => node.id)).toEqual([
+      "start",
+      "parallel",
+      "tool",
+      "llm",
+      "join",
+      "end",
+    ]);
+  });
+
   it("reads form values as the declared types", () => {
     const field = (name: string, type: "text" | "number" | "boolean") => ({
       name,

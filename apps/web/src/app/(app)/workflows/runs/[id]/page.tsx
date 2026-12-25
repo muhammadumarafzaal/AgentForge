@@ -96,6 +96,7 @@ export default function WorkflowRunPage() {
     ["Active time", run.finished_at ? formatDuration(run.active_ms) : "–"],
     ["Tokens", `${formatNumber(run.input_tokens)} in, ${formatNumber(run.output_tokens)} out`],
     ["Cost", run.finished_at ? formatCost(run.cost_usd) : "–"],
+    ["Steps", run.node_executions?.length ?? 0],
     ["Created", formatShortDate(run.created_at)],
   ];
   return (
@@ -116,7 +117,7 @@ export default function WorkflowRunPage() {
         actions={<RunActions run={run} />}
       />
       <div className="space-y-8">
-        <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border sm:grid-cols-3 lg:grid-cols-5">
+        <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border sm:grid-cols-3 lg:grid-cols-6">
           {facts.map(([label, value]) => (
             <div key={label} className="bg-card px-4 py-3">
               <dt className="text-xs text-muted-foreground">{label}</dt>

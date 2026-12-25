@@ -22,6 +22,8 @@ const EDGE_DEFAULTS = {
   markerEnd: { type: MarkerType.ArrowClosed, width: 18, height: 18 },
 };
 
+const FIT = { maxZoom: 1, padding: "32px" } as const;
+
 export function Canvas({
   edges = [],
   children,
@@ -43,14 +45,14 @@ export function Canvas({
       edges={labelled}
       forceColorMode={resolvedTheme === "light" ? "light" : "dark"}
       fitView
-      fitViewOptions={{ maxZoom: 1, padding: 0.2 }}
+      fitViewOptions={FIT}
       minZoom={0.2}
       maxZoom={1.5}
       className="workflow-canvas"
       {...props}
     >
       <Background gap={20} />
-      <Controls showInteractive={false} />
+      <Controls showInteractive={false} fitViewOptions={FIT} />
       {children}
     </ReactFlow>
   );

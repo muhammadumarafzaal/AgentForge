@@ -35,7 +35,7 @@ const LABELS: Record<string, string> = {
   input: "Message",
 };
 
-/** Everything the approval covers. Nothing is left out or shortened. */
+/** Everything the approval covers. Only secrets are redacted, and nothing is shortened. */
 function ActionDetails({ approval }: { approval: Approval }) {
   const { message, next, ...own } = approval.action;
   const action = approval.kind === "tool_call" ? own : (next as Record<string, unknown> | undefined);
@@ -62,7 +62,13 @@ function ActionDetails({ approval }: { approval: Approval }) {
   );
 }
 
-export function ApprovalCard({ approval }: { approval: Approval }) {
+export function ApprovalCard({
+  approval,
+  linkToRun = true,
+}: {
+  approval: Approval;
+  linkToRun?: boolean;
+}) {
   const { can } = useSession();
   const queryClient = useQueryClient();
   const [comment, setComment] = useState("");
@@ -94,10 +100,14 @@ export function ApprovalCard({ approval }: { approval: Approval }) {
         Requested {formatRelative(approval.created_at)}
         {approval.requested_by && ` for ${approval.requested_by}`}
         {pending && `, expires ${formatDate(approval.expires_at)}`}
-        {" · "}
-        <Link href={run} className="underline underline-offset-4 hover:text-foreground">
-          Open the run
-        </Link>
+        {linkToRun && (
+          <>
+            {" · "}
+            <Link href={run} className="underline underline-offset-4 hover:text-foreground">
+              Open the run
+            </Link>
+          </>
+        )}
       </p>
       <ActionDetails approval={approval} />
       {approval.decided_by && (
@@ -146,6 +156,6 @@ export function PendingApprovals({
 }) {
   const approvals = useApprovals({ ...run, status: "pending" }, { interval: 5000 });
   return approvals.data?.items.map((approval) => (
-    <ApprovalCard key={approval.id} approval={approval} />
+    <ApprovalCard key={approval.id} approval={approval} linkToRun={false} />
   ));
 }
