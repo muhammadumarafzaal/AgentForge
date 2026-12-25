@@ -12,6 +12,7 @@ from sqlalchemy.exc import DBAPIError
 
 from agentforge.core.config import get_settings
 from agentforge.core.db import session_scope
+from agentforge.execution import spans
 from agentforge.models import Base
 from agentforge.services import exports, lifecycle
 from agentforge.services.exports import build_export
@@ -54,6 +55,10 @@ async def fill(account) -> dict:
     key = await create_key(account)
     hook = await account.client.post("/webhooks", json={"url": "https://hooks.example.com/x"})
     assert hook.status_code == 201, hook.text
+    retention = await account.client.put("/observability/retention", json={"days": 30})
+    assert retention.status_code == 200, retention.text
+    # They are written in the background, and must not arrive while a test counts rows.
+    assert await spans.flush()
     return {
         "document": document,
         "secrets": ["sk-live-provider-key-1", key["key"], hook.json()["secret"]],
@@ -139,6 +144,7 @@ async def test_every_table_is_exported_or_left_out_on_purpose():
         "model_invocations",
         "node_executions",
         "retrieval_logs",
+        "spans",
         "tool_executions",
         "webhook_deliveries",
         # Conversations with the assistants belong to one person. Not even an owner sees others'.
@@ -275,6 +281,7 @@ async def test_deleting_an_organization_removes_every_row_and_file(owner, signup
     await export(owner)
     filled = await rows_of(owner.org_id)
     assert len(filled) > 35, sorted(filled)
+    assert filled["spans"] > 0
 
     response = await _delete(owner)
     assert response.status_code == 200, response.text
@@ -306,6 +313,8 @@ async def test_deletion_needs_an_owner_the_name_and_the_password(owner, join):
 
 async def test_another_owner_can_stop_a_deletion(owner, join):
     second = await join(owner, "owner")
+    retention = "/observability/retention"
+    await owner.client.put(retention, json={"days": 30})
     assert (await _delete(owner)).status_code == 200
     stopped = await second.client.delete(DELETION)
     assert (stopped.status_code, stopped.json()["deletion_at"]) == (200, None)
@@ -313,6 +322,7 @@ async def test_another_owner_can_stop_a_deletion(owner, join):
     assert actions[:2] == ["organization.deletion_cancelled", "organization.deletion_scheduled"]
     await remove_scheduled({})
     assert "organizations" in await rows_of(owner.org_id)
+    assert (await owner.client.get(retention)).json() == {"days": 30}
 
 
 AUDIT = "/organizations/current/audit-logs"

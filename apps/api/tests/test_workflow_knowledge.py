@@ -175,6 +175,35 @@ async def test_a_public_run_hides_nothing(owner, join):
     assert request["title"] == "Go on?"
 
 
+async def test_a_private_workflow_run_hides_no_other(owner, join):
+    """With several runs, because one alone cannot be confused with another."""
+    member = await join(owner, "developer")
+    base = await create_base(owner)
+    await add(owner, base, "salaries.md", SECRET, allowed_role="admin")
+    helper, _ = await create_agent(owner)
+    agent = node("agent", agent_version_id=helper["latest_version_id"], input="Go")
+    hidden = {}
+    for name, steps in {
+        "Private": [search(base, query="salary"), agent],
+        "Public": [agent],
+        "Other": [agent],
+    }.items():
+        run = await begin(owner, await save(owner, chain(start(), *steps), name))
+        run = await advance(owner, run)
+        [nested] = [e["agent_run_id"] for e in run["node_executions"] if e["agent_run_id"]]
+        paths = {
+            "workflow": f"/workflow-runs/{run['id']}",
+            "agent": f"/agent-runs/{nested}",
+            "trace": f"/observability/traces/{run['trace_id']}",
+        }
+        for kind, path in paths.items():
+            response = await member.client.get(path)
+            assert response.status_code == 200, response.text
+            hidden[name, kind] = response.json()["output_hidden"]
+    assert {name for (name, _), is_hidden in hidden.items() if is_hidden} == {"Private"}
+    assert all(hidden["Private", kind] for kind in paths)
+
+
 async def test_a_private_run_hides_only_itself(owner, join, private_flow):
     member = await join(owner, "developer")
     private = await execute(owner, private_flow(), {"q": "salary"})

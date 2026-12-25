@@ -119,6 +119,8 @@ erDiagram
   projects ||--o{ retrieval_logs : project_id
   agent_runs o|--o{ retrieval_logs : run_id
   users o|--o{ retrieval_logs : user_id
+  node_executions o|--o{ spans : node_execution_id
+  agent_runs o|--o{ spans : run_id
   agent_runs ||--o{ tool_executions : run_id
   webhook_endpoints ||--o{ webhook_deliveries : endpoint_id
   users o|--o{ webhook_endpoints : created_by
@@ -550,6 +552,8 @@ erDiagram
 | provider_id | UUID |  |  |
 | run_id | UUID | yes | agent_runs |
 | node_execution_id | UUID | yes | node_executions |
+| parent_id | UUID | yes |  |
+| started_at | TIMESTAMP WITH TIME ZONE | yes |  |
 | provider_kind | VARCHAR(32) |  |  |
 | model | VARCHAR(200) |  |  |
 | purpose | VARCHAR(20) |  |  |
@@ -916,6 +920,7 @@ erDiagram
 | Column | Type | Null | References |
 | --- | --- | --- | --- |
 | name | VARCHAR(120) |  |  |
+| run_retention_days | INTEGER | yes |  |
 | deletion_at | TIMESTAMP WITH TIME ZONE | yes |  |
 | updated_at | TIMESTAMP WITH TIME ZONE |  |  |
 | id | UUID |  |  |
@@ -970,6 +975,8 @@ erDiagram
 | project_id | UUID |  | projects |
 | run_id | UUID | yes | agent_runs |
 | node_execution_id | UUID | yes | node_executions |
+| parent_id | UUID | yes |  |
+| started_at | TIMESTAMP WITH TIME ZONE | yes |  |
 | user_id | UUID | yes | users |
 | knowledge_base_ids | UUID[] |  |  |
 | query | TEXT |  |  |
@@ -977,6 +984,23 @@ erDiagram
 | results | JSONB |  |  |
 | document_ids | UUID[] |  |  |
 | used_restricted | BOOLEAN |  |  |
+| latency_ms | INTEGER |  |  |
+| organization_id | UUID |  | organizations |
+| id | UUID |  |  |
+| created_at | TIMESTAMP WITH TIME ZONE |  |  |
+
+### spans
+
+| Column | Type | Null | References |
+| --- | --- | --- | --- |
+| run_id | UUID | yes | agent_runs |
+| node_execution_id | UUID | yes | node_executions |
+| parent_id | UUID | yes |  |
+| kind | VARCHAR(32) |  |  |
+| name | VARCHAR(200) |  |  |
+| error_code | VARCHAR(60) | yes |  |
+| attributes | JSONB |  |  |
+| started_at | TIMESTAMP WITH TIME ZONE |  |  |
 | latency_ms | INTEGER |  |  |
 | organization_id | UUID |  | organizations |
 | id | UUID |  |  |

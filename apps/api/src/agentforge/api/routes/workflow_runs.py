@@ -6,7 +6,7 @@ from sqlalchemy import Row, Select, func, select
 from sse_starlette import EventSourceResponse
 
 from agentforge.api.deps import OrgContext, PageDep, require
-from agentforge.api.routes.runs import LastEventId, stream_events
+from agentforge.api.routes.runs import LastEventId, invocation_out, stream_events
 from agentforge.api.routes.workflows import get_workflow, latest_version
 from agentforge.api.schemas import InvocationOut, Page
 from agentforge.api.workflow_schemas import (
@@ -131,7 +131,7 @@ async def _detail(ctx: OrgContext, run_id: UUID) -> WorkflowRunOut:
         .order_by(ModelInvocation.started_at)
     ):
         invocations.setdefault(call.node_execution_id, []).append(
-            InvocationOut.model_validate(call)
+            invocation_out(call, hidden=hidden)
         )
     return WorkflowRunOut(
         **_summary(row).model_dump(),

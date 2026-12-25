@@ -4,6 +4,7 @@ import asyncio
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID
@@ -14,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from agentforge.core.db import session_scope
 from agentforge.core.logging import redact
 from agentforge.core.security import decrypt_secret
+from agentforge.execution import spans
 from agentforge.gateway.embeddings import (
     EmbeddingProvider,
     EmbeddingRequest,
@@ -164,7 +166,7 @@ class Embedder:
     ) -> list[list[float]]:
         request = EmbeddingRequest(self._target.model, texts, self._target.dimensions, purpose)
         for attempt in range(1, _MAX_ATTEMPTS + 1):
-            clock = time.perf_counter()
+            started_at, clock = datetime.now(UTC), time.perf_counter()
             tokens: int | None = None
             try:
                 result = await self._client.embed(request)
@@ -172,13 +174,13 @@ class Embedder:
                 check_vectors(request, result.vectors)
             except ProviderError as error:
                 error.message = redact(error.message)
-                await self._record(request, tokens, clock, error)
+                await self._record(request, tokens, started_at, clock, error)
                 if not error.retryable or attempt == _MAX_ATTEMPTS:
                     raise
                 delay = max(2.0 ** (attempt - 1), error.retry_after or 0)
                 await asyncio.sleep(min(delay, _MAX_BACKOFF_SECONDS))
             else:
-                await self._record(request, tokens, clock, None)
+                await self._record(request, tokens, started_at, clock, None)
                 return result.vectors
         raise AssertionError("unreachable")
 
@@ -186,6 +188,7 @@ class Embedder:
         self,
         request: EmbeddingRequest,
         tokens: int | None,
+        started_at: datetime,
         clock: float,
         error: ProviderError | None,
     ) -> None:
@@ -201,6 +204,8 @@ class Embedder:
                     document_id=self._document_id,
                     run_id=self._run_id,
                     node_execution_id=self._node_execution_id,
+                    parent_id=spans.current_parent(),
+                    started_at=started_at,
                     experiment_result_id=self._experiment_result_id,
                     provider_id=target.provider_id,
                     provider_kind=target.kind,

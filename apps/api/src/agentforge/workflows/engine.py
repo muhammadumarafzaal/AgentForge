@@ -11,6 +11,7 @@ from langgraph.types import interrupt
 from sqlalchemy import select
 
 from agentforge.core.db import session_scope
+from agentforge.execution import spans
 from agentforge.execution.actions import Action
 from agentforge.execution.graph import RunFailed
 from agentforge.gateway.types import ModelProvider
@@ -83,6 +84,7 @@ class NodeRunner:
             await journal.move(node, execution_id, NodeStatus.WAITING, NodeStatus.RUNNING)
         else:
             execution_id = await journal.begin(node, visit.number, attempt, inputs)
+        spans.enter_step(self._run.org_id, execution_id)
         context = NodeContext(
             run=self._run,
             execution_id=execution_id,

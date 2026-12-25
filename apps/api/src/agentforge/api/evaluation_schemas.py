@@ -253,6 +253,7 @@ class ResultOut(BaseModel):
     id: UUID
     variant_id: UUID
     run_id: UUID | None
+    trace_id: str | None
     status: ResultStatus
     error_code: str | None
     error_message: str | None

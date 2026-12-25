@@ -10,6 +10,12 @@ from agentforge.services.document_access import document_visible
 
 # Shown to people who may neither read a run nor decide about what it asks for.
 APPROVAL_TITLE_HIDDEN = "An action of a private run"
+# An error can quote the answer, or what a provider replied. Its code says nothing private.
+ERROR_HIDDEN = "The details are hidden, because this run used data that you may not read."
+
+
+def visible_error(message: str | None, *, hidden: bool) -> str | None:
+    return ERROR_HIDDEN if hidden and message else message
 
 
 def _found_unreadable(

@@ -69,7 +69,12 @@ export default function RunPage() {
         }
         description={
           <>
-            <span className="font-mono text-xs">Trace {run.trace_id}</span>
+            <Link
+              href={`/observability/traces/${run.trace_id}`}
+              className="font-mono text-xs hover:underline"
+            >
+              Trace {run.trace_id}
+            </Link>
             {run.deployment_id && (
               <>
                 {" · "}

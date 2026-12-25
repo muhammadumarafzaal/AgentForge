@@ -8,7 +8,7 @@ from contextlib import suppress
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import structlog
 from pydantic import TypeAdapter
@@ -18,7 +18,7 @@ from sqlalchemy.orm import undefer
 from agentforge.core.db import session_scope
 from agentforge.core.logging import redact
 from agentforge.core.security import seal, unseal
-from agentforge.execution import events
+from agentforge.execution import events, spans
 from agentforge.execution.actions import tool_action
 from agentforge.execution.config import AgentConfig
 from agentforge.execution.graph import (
@@ -50,6 +50,7 @@ from agentforge.models import (
     CallStatus,
     EmbeddingInvocation,
     RunStatus,
+    SpanKind,
     ToolExecution,
 )
 from agentforge.services.approvals import (
@@ -161,6 +162,7 @@ class RunExecutor:
             # A job belongs to one stretch of the run: from its start, or from one approval.
             if run is None or (approval.id if approval else None) != self._approval_id:
                 return None
+            await spans.bind_trace(session, run)
             if approval:
                 self._approval = approval
                 self._iteration, self._cost = run.iterations, run.cost_usd
@@ -272,6 +274,7 @@ class RunExecutor:
                     await task
 
     async def _run_graph(self, config: AgentConfig, state: AgentState, context: ToolContext) -> str:
+        spans.enter_run(self.org_id, self.run_id)
         async with session_scope(org_id=self.org_id, user_id=context.user_id) as session:
             candidates = await load_candidates(session, self.org_id, config)
             self._tools = await load_tools(session, context, config)
@@ -354,6 +357,7 @@ class RunExecutor:
 
     async def _tool(self, call: ToolCall, iteration: int) -> Message:
         refusal = self._check_approval(call)
+        execution_id = uuid4()
         started_at, clock = datetime.now(UTC), time.perf_counter()
         arguments = redact(call.arguments)
         await events.publish(
@@ -367,7 +371,8 @@ class RunExecutor:
                 raise ToolError(f"The tool {call.name!r} is not available to this agent.")
             if refusal:
                 raise ToolError(refusal)
-            output = (await tool(call.arguments))[:_MAX_TOOL_OUTPUT]
+            with spans.covers(execution_id, SpanKind.TOOL, call.name, expected=(ToolError,)):
+                output = (await tool(call.arguments))[:_MAX_TOOL_OUTPUT]
         except ToolError as exc:
             status, output = CallStatus.FAILED, str(exc)
         latency_ms = round((time.perf_counter() - clock) * 1000)
@@ -375,6 +380,7 @@ class RunExecutor:
         async with session_scope(org_id=self.org_id) as session:
             session.add(
                 ToolExecution(
+                    id=execution_id,
                     organization_id=self.org_id,
                     run_id=self.run_id,
                     iteration=iteration,

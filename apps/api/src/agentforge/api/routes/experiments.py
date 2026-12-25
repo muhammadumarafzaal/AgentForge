@@ -88,7 +88,7 @@ from agentforge.models import (
 )
 from agentforge.services.access import get_project
 from agentforge.services.evaluation import audit, get_experiment, to_example, visible
-from agentforge.services.run_privacy import output_hidden
+from agentforge.services.run_privacy import output_hidden, visible_error
 
 log = structlog.get_logger()
 router = APIRouter(tags=["evaluation"])
@@ -705,9 +705,10 @@ async def _results(
                     id=result.id,
                     variant_id=result.variant_id,
                     run_id=result.run_id,
+                    trace_id=run.trace_id if run else None,
                     status=result.status,
                     error_code=result.error_code,
-                    error_message=result.error_message,
+                    error_message=visible_error(result.error_message, hidden=is_hidden),
                     output_hidden=is_hidden,
                     **_run_facts(run, hidden=is_hidden),
                     scores=scores[result.id],

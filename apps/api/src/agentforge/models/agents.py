@@ -162,6 +162,12 @@ class AgentRun(TenantMixin, IdMixin, Base):
         _tenant_fk("api_key_id", "api_keys"),
         Index("ix_agent_runs_deployment_created", "deployment_id", "created_at"),
         Index(
+            "ix_agent_runs_finished",
+            "finished_at",
+            "id",
+            postgresql_where=text("node_execution_id IS NULL"),
+        ),
+        Index(
             "ix_agent_runs_active",
             "organization_id",
             postgresql_where=text("status IN ('queued', 'running')"),
@@ -215,6 +221,7 @@ class ModelInvocation(TenantMixin, IdMixin, Base):
             "num_nonnulls(run_id, node_execution_id, experiment_result_id, assistant_run_id) = 1",
             name="one_caller",
         ),
+        Index("ix_model_invocations_org_created", "organization_id", "created_at"),
     )
 
     # An agent run, a workflow node that calls a model directly, a judge of an experiment, or a
@@ -243,7 +250,10 @@ class ModelInvocation(TenantMixin, IdMixin, Base):
 
 class ToolExecution(TenantMixin, IdMixin, Base):
     __tablename__ = "tool_executions"
-    __table_args__ = (_tenant_fk("run_id", "agent_runs"),)
+    __table_args__ = (
+        _tenant_fk("run_id", "agent_runs"),
+        Index("ix_tool_executions_org_created", "organization_id", "created_at"),
+    )
 
     run_id: Mapped[UUID] = mapped_column(index=True)
     iteration: Mapped[int]

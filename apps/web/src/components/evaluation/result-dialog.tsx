@@ -72,6 +72,14 @@ function Detail({ result, metrics }: { result: ResultDetail; metrics: Metric[] }
             Open the run
           </Link>
         )}
+        {result.trace_id && (
+          <Link
+            href={`/observability/traces/${result.trace_id}`}
+            className="underline underline-offset-4"
+          >
+            Open the trace
+          </Link>
+        )}
       </div>
       {result.error_message && (
         <p role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm text-destructive">

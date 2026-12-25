@@ -54,6 +54,7 @@ class MemoryEntry(TenantMixin, TimestampMixin, Base):
         _tenant_fk("agent_id", "agents"),
         _tenant_fk("source_run_id", "agent_runs", ondelete="NO ACTION"),
         Index("ix_memory_entries_expires_at", "expires_at"),
+        Index("ix_memory_entries_source_run_id", "source_run_id"),
     )
 
     project_id: Mapped[UUID]
