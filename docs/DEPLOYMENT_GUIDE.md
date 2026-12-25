@@ -54,6 +54,15 @@ Redis are bound to `127.0.0.1` and the API is not published at all: the web cont
 
 The worker has no HTTP endpoint and exits when it loses Redis, so run it with a restart policy.
 
+## Monitoring
+
+Both are off by default.
+
+- `METRICS_TOKEN` turns on `GET /metrics` of the API in the format of Prometheus, for requests with that token.
+- `OTLP_TRACES_ENDPOINT` sends the finished traces of all organizations to a collector that accepts OTLP over HTTP with
+  JSON: names, times, tokens, cost and error codes, never input, output or error messages. `OTLP_HEADERS` can carry a
+  key. This was tested against a local stand-in only, not against LangSmith or another service.
+
 ## Backups
 
 Back up PostgreSQL, the document storage and `CREDENTIAL_ENCRYPTION_KEY`, the key separately from the rest. Without

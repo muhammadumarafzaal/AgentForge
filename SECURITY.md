@@ -94,6 +94,8 @@ Two tables have no row-level security, because they are read before the caller i
   who started the run, before anything is ranked. The model cannot change whose rights apply.
 - What a run produced from a restricted document or from personal memory is hidden from everyone else: the output, the
   tool data, the steps of a workflow and the live events. Restricting a document later also covers earlier runs.
+- Someone who may not read a run sees an error code and a general message instead of its error text. The name of a tool
+  that the model asked for stays visible.
 - Personal memory can be read only by its owner. The database enforces this, not only the application.
 - Files are recognized by their content and read in a separate process with limits on time and size. The memory limit
   works on Linux and macOS only. Their names never become paths.

@@ -22,6 +22,8 @@ Updated 2026-12-25.
 - Overview of runs, success rate, duration and cost
 - Evaluation Lab: versioned datasets with import and export, evaluators by rule, retrieval, similarity or a judge
   model, experiments with limits, comparisons with confidence intervals, and review by people
+- Observability: a trace of every run with its timeline, search by many criteria, latency percentiles, cost and grouped
+  errors, deletion of old runs after a chosen time, and optional export by OTLP and to Prometheus
 - Deployments: a fixed address for one version of an agent or a workflow, called with an API key and answered at once, later or as a
   stream. History, rollback and pause
 - Signed webhooks with retries when a run succeeds, fails or waits for an approval
@@ -32,7 +34,6 @@ Updated 2026-12-25.
 
 ## In progress
 
-- Phase 6, observability
 - Phase 8, SaaS readiness
 
 ## Tests
@@ -49,6 +50,8 @@ Updated 2026-12-25.
 - The assistants have only been tried with scripted models. How good their answers are is unknown. They need a real
   provider and refuse the mock one.
 - The cost shown for an assistant's answer leaves out the embedding of its searches. The usage page includes it.
+- Traces were exported to a local stand-in only. Searching the text of traces reads every run in the period, so it takes
+  about two seconds with 40,000 runs. A workflow run that was resumed after a failure counts only the time since then.
 - Password recovery and invitation emails need an SMTP server (`SMTP_HOST`). Without one, recovery is hidden
   and invitations produce a link to share. They were tested against a local test server only.
 - MCP servers can use a credential in a header. OAuth is not supported. Only the bundled demo server has been
@@ -73,4 +76,4 @@ Integrations. It is stored encrypted.
 
 ## Next
 
-Phases 6 and 8 of the [roadmap](ROADMAP.md): observability and SaaS readiness.
+The rest of phase 8 of the [roadmap](ROADMAP.md): SaaS readiness.

@@ -179,6 +179,12 @@ day, and runs, tokens and cost per month. When one is reached, new runs get `429
 time it resets. Runs that have started continue, so tokens and cost can end a little above their limit. A workflow run
 counts as one run, whatever it starts.
 
+## Traces and analytics
+
+`GET /observability/traces` finds runs by time, status, agent, workflow, model, tool, cost, duration or text, and
+`GET /observability/traces/{id}` returns the steps of one as a tree. `GET /observability/analytics` and
+`GET /observability/errors` summarize a period. Runs of experiments appear only when `experiment_id` is given.
+
 ## Approvals
 
 A run whose next action needs a person has the status `waiting_approval`. `GET /approvals?status=pending` lists the

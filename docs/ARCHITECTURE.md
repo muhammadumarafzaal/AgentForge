@@ -108,6 +108,16 @@ call, so it matches what was recorded.
 A webhook delivery is stored in the transaction that ends the run or asks for an approval. The worker sends it at once and a periodic job
 sends whatever is due, so an event is not lost when Redis or a worker fails.
 
+## Observability
+
+A trace is built from what a run recorded anyway: its steps, model calls, tool calls, searches and approvals. Only
+operations that leave no other record are stored as spans. So a trace cannot disagree with the run, and the same rules
+decide who may see it. The analytics leave out the runs of experiments, while the usage page counts them.
+
+An owner can set a time after which finished runs are deleted. It is off by default and does not touch experiments.
+Finished traces can also be sent to a collector, and the API can offer counters for Prometheus. Both are for the operator
+and contain no input or output.
+
 ## Lost work
 
 The database is the record of what has to be done, and the queue in Redis only a way to do it soon. Every five minutes the
