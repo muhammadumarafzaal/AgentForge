@@ -82,7 +82,6 @@ function TraceView({ trace, now }: { trace: Trace; now: number }) {
             <Link
               href={`${owner}?tab=versions`}
               className="font-mono text-sm font-normal text-muted-foreground hover:underline"
-              aria-label={`Version ${trace.version}`}
             >
               v{trace.version}
             </Link>
