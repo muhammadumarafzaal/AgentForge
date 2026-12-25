@@ -17,7 +17,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { api, errorMessage, request, type AuditLog, type Member, type Page } from "@/lib/api";
+import { api, errorMessage, type AuditLog, type Member, type Page } from "@/lib/api";
+import { download } from "@/lib/download";
 import { formatDate } from "@/lib/format";
 
 const ALL = "all";
@@ -27,6 +28,9 @@ const AREAS = [
   { value: "deployment", label: "Deployments" },
   { value: "api_key", label: "API keys" },
   { value: "webhook", label: "Webhooks" },
+  { value: "dataset", label: "Datasets" },
+  { value: "evaluator", label: "Evaluators" },
+  { value: "experiment", label: "Experiments" },
   { value: "limits", label: "Limits" },
   { value: "provider", label: "Model providers" },
   { value: "model", label: "Model prices" },
@@ -102,16 +106,6 @@ function Entries({
   );
 }
 
-async function download(filter: string) {
-  const response = await request(`/organizations/current/audit-logs/export?${filter}`);
-  const url = URL.createObjectURL(await response.blob());
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = "audit-log.csv";
-  link.click();
-  URL.revokeObjectURL(url);
-}
-
 export function AuditLogSettings() {
   const [offset, setOffset] = useState(0);
   const [area, setArea] = useState(ALL);
@@ -135,7 +129,8 @@ export function AuditLogSettings() {
     placeholderData: (previous) => previous,
   });
   const exported = useMutation({
-    mutationFn: () => download(filter),
+    mutationFn: () =>
+      download(`/organizations/current/audit-logs/export?${filter}`, "audit-log.csv"),
     onError: (error) => void toast.error(errorMessage(error)),
   });
   const filtered =
