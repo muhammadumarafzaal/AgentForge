@@ -80,6 +80,13 @@ meaning and by words, combines both rankings, and covers only documents that the
 Conversations send earlier turns again, up to a token budget. Long-term memory is a set of short facts per person,
 agent or project, kept only by agents that have it turned on.
 
+## Evaluation
+
+An experiment runs in the worker in short stretches, so it does not keep other work waiting, and holds a lease like a
+workflow run. Each example is a normal agent run that acts for the person who started the experiment. Evaluators are
+rules, comparisons of vectors, or a judge: a model that rates an answer on one criterion and returns JSON. A judgement
+that is missing or invalid is recorded as missing and never replaced by a default score.
+
 ## Deployments and usage
 
 A deployment points to its latest revision, and a revision to one immutable version. A rollback is a new revision. An

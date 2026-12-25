@@ -20,6 +20,8 @@ Updated 2026-12-25.
 - Conversations, and long-term memory per person, agent or project
 - Runs in a background worker with live streaming, cancellation, a timeline, tokens and estimated cost
 - Overview of runs, success rate, duration and cost
+- Evaluation Lab: versioned datasets with import and export, evaluators by rule, retrieval, similarity or a judge
+  model, experiments with limits, comparisons with confidence intervals, and review by people
 - Deployments: a fixed address for one agent version, called with an API key and answered at once, later or as a
   stream. History, rollback and pause
 - Signed webhooks with retries when an agent run succeeds or fails
@@ -27,15 +29,15 @@ Updated 2026-12-25.
 
 ## In progress
 
-- Phase 5, evaluation
+- Phase 6, observability
 - Workflows as a target of deployments, and webhooks for approvals
 
 ## Tests
 
 | Suite | Result | Date |
 | --- | --- | --- |
-| API (pytest) | 537 passed | 2026-12-25 |
-| Web units (Vitest) | 58 passed | 2026-12-25 |
+| API (pytest) | 660 passed | 2026-12-25 |
+| Web units (Vitest) | 91 passed | 2026-12-25 |
 | Browser (Playwright, in CI) | 7 passed | 2026-12-25 |
 
 ## Known gaps
@@ -55,6 +57,7 @@ Updated 2026-12-25.
 - Billing is not connected. Plans only set limits. Storage is not measured.
 - Deployments can be paused, not deleted. A cancelled run sends no webhook.
 - Continuing a failed workflow run is not checked against the limits.
+- Experiments use real tools. Calls of a judge are counted but not checked against the limits beforehand.
 - Uploads are read by the same workers that execute runs, so many large files delay runs.
 
 ## Required credentials
@@ -64,4 +67,4 @@ Integrations. It is stored encrypted.
 
 ## Next
 
-Phases 5, 6 and 8 of the [roadmap](ROADMAP.md): evaluation, observability and SaaS readiness.
+Phases 6 and 8 of the [roadmap](ROADMAP.md): observability and SaaS readiness.

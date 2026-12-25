@@ -32,7 +32,7 @@ What a person may do depends on their role in that organization:
 | Role | Adds |
 | --- | --- |
 | Viewer | read |
-| Evaluator | start and cancel runs |
+| Evaluator | start and cancel runs, manage datasets and evaluators, run experiments and rate answers |
 | Developer | change projects, agents, workflows and knowledge, deploy and roll back |
 | Admin | decide approvals, manage members, workspaces, model providers, MCP servers, API keys and webhooks, read the audit log |
 | Owner | make other people owners, set limits for the organization |
@@ -130,6 +130,23 @@ curl -s -H "Authorization: Bearer $AGENTFORGE_KEY" -H 'Content-Type: application
 - `RateLimit-*` headers tell how many calls are left in the current minute.
 - A paused deployment answers `409 deployment_paused`.
 - Deploying another version and rolling back both create a new revision, so the history shows what ran at any time.
+
+## Evaluation
+
+A dataset is a list of examples. Every change creates a version, and an experiment refers to exactly one. To
+import CSV, JSON or JSON Lines, send the file to `POST /datasets/import-preview?format=...`, which returns the usable
+examples and an error for every other row, and save the examples with `POST /datasets/{id}/versions`.
+
+`POST /experiments` runs every example with up to five agent versions and applies the chosen evaluators. It answers
+`202`. Follow it at `/experiments/{id}/events`.
+
+- `gate` holds thresholds for metrics. When the experiment ends, `passed` says whether all were met.
+- `GET /experiments/compare` compares two agent versions example by example, with a 95 % interval for the difference. It
+  gives no verdict on fewer than six examples or when any result comes from the mock provider.
+- The status `paused` means that a limit of the organization was reached. Continue with `POST /experiments/{id}/resume`.
+- `GET /agent-runs?experiment_id=...` lists the runs of an experiment. Other lists leave them out.
+
+> The runs of an experiment are real. Tools take effect, and every call is counted and paid for.
 
 ## Webhooks
 

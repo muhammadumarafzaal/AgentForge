@@ -89,6 +89,14 @@ Two tables have no row-level security, because they are read before the caller i
   injection and does not remove it. Do not give an agent that reads untrusted documents a powerful tool without an
   approval.
 
+## Evaluation
+
+- Results, exports and the review queue follow the same rule for hidden output as runs. Private output is never copied
+  into a dataset.
+- A judge receives answers as marked data. An answer can still influence it, so check its agreement with people.
+- An agent that asks for an approval during an experiment is stopped. Experiments never approve anything.
+- Exported CSV files are protected against formulas.
+
 ## MCP servers
 
 An MCP server is code that someone else controls, so nothing it says is trusted.
