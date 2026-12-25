@@ -36,7 +36,7 @@ Updated 2026-12-25.
 | --- | --- | --- |
 | API (pytest) | 537 passed | 2026-12-25 |
 | Web units (Vitest) | 58 passed | 2026-12-25 |
-| Browser (Playwright) | run by CI on every push | |
+| Browser (Playwright, in CI) | 7 passed | 2026-12-25 |
 
 ## Known gaps
 
