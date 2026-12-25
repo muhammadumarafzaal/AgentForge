@@ -136,7 +136,9 @@ async function prepare(page: Page): Promise<string[]> {
 /** Opens every tab of a page and returns the violations found on the way. */
 async function check(page: Page, path: string): Promise<string[]> {
   await page.goto(path);
-  await expect(page.locator("main h1").first()).toBeVisible();
+  const heading = page.locator("main h1").first();
+  if (!(await heading.waitFor({ timeout: 10_000 }).then(() => true, () => false)))
+    return [`${path}: no heading, only "${await page.locator("body").innerText()}"`];
   await expect(page.locator('[data-slot="skeleton"]')).toHaveCount(0);
   const found: string[] = [];
   const scan = async (place: string) => {
