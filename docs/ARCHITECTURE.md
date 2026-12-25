@@ -89,7 +89,7 @@ that is missing or invalid is recorded as missing and never replaced by a defaul
 
 ## Deployments and usage
 
-A deployment points to its latest revision, and a revision to one immutable version. A rollback is a new revision. An
+A deployment points to its latest revision, and a revision to one immutable version of an agent or a workflow. A rollback is a new revision. An
 API key is resolved before the tenant is known, through a function in the database that returns only that key. After
 that the same row-level security applies as for people.
 
@@ -97,8 +97,14 @@ Every new run, from a person, a key or a workflow, passes one check under a lock
 the same moment cannot pass a limit together. Usage is counted per day in the transaction that stores a run or a model
 call, so it matches what was recorded.
 
-A webhook delivery is stored in the transaction that ends the run. The worker sends it at once and a periodic job
+A webhook delivery is stored in the transaction that ends the run or asks for an approval. The worker sends it at once and a periodic job
 sends whatever is due, so an event is not lost when Redis or a worker fails.
+
+## Lost work
+
+The database is the record of what has to be done, and the queue in Redis only a way to do it soon. Every five minutes the
+worker looks for runs, experiments, documents and decisions that should have moved on and have not, and queues them
+again. A job checks what is left to do before it starts, so a second one does no harm.
 
 ## Decisions
 

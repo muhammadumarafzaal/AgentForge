@@ -1,13 +1,12 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Activity } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { PAGE_SIZE, Pagination } from "@/components/pagination";
 import { MockBadge, StatusLabel } from "@/components/run-status";
-import { EmptyState, ErrorState, ListSkeleton } from "@/components/states";
+import { ErrorState, ListSkeleton } from "@/components/states";
 import {
   Table,
   TableBody,
@@ -19,26 +18,29 @@ import {
 import { api, type Page, type WorkflowRunSummary } from "@/lib/api";
 import { formatCost, formatDate, formatDuration, formatNumber, formatRelative } from "@/lib/format";
 
-export function WorkflowRuns({ workflowId }: { workflowId: string }) {
+export function WorkflowRuns({
+  filter,
+  empty,
+}: {
+  /** Which runs to list, as a query of the API. */
+  filter: `workflow_id=${string}` | `deployment_id=${string}`;
+  empty: ReactNode;
+}) {
   const [offset, setOffset] = useState(0);
   const runs = useQuery({
-    queryKey: ["workflow-runs", "list", workflowId, offset],
+    queryKey: ["workflow-runs", "list", filter, offset],
     queryFn: () =>
       api.get<Page<WorkflowRunSummary>>(
-        `/workflow-runs?workflow_id=${workflowId}&limit=${PAGE_SIZE}&offset=${offset}`,
+        `/workflow-runs?${filter}&limit=${PAGE_SIZE}&offset=${offset}`,
       ),
     placeholderData: (previous) => previous,
     refetchInterval: ({ state }) =>
-      state.data?.items.some((run) => run.finished_at === null) ? 3000 : false,
+      state.data?.items.some((run) => run.finished_at === null) ? 3000 : 5000,
   });
   if (runs.error) return <ErrorState error={runs.error} onRetry={() => void runs.refetch()} />;
   if (!runs.data) return <ListSkeleton />;
   if (runs.data.items.length === 0)
-    return (
-      <EmptyState icon={Activity} title="No runs yet">
-        Start one from the Run panel of the editor.
-      </EmptyState>
-    );
+    return empty;
   return (
     <>
       <div className="overflow-x-auto rounded-lg border">

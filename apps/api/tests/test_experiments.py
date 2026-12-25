@@ -11,6 +11,7 @@ from arq.worker import Worker
 from sqlalchemy import text
 
 from agentforge.api.routes import experiments as routes
+from agentforge.core.config import get_settings
 from agentforge.core.db import session_scope
 from agentforge.evaluation import runner
 from agentforge.execution import toolbox
@@ -38,6 +39,7 @@ from tests.evaluation_support import (
 from tests.support import calls, says
 from tests.test_knowledge import PARKING, REFUNDS, SECRET, add, create_base
 from tests.test_usage import set_limits
+from tests.test_webhooks import deliveries, subscribe
 from tests.workflow_support import FakeTool
 
 DOWN = ProviderError(ErrorKind.INVALID_REQUEST, "The model does not exist.")
@@ -368,6 +370,8 @@ async def test_similarity_uses_the_embedding_gateway(owner):
 async def test_an_approval_is_never_given_by_an_experiment(owner, monkeypatch):
     guarded = FakeTool("sent", requires_approval=True)
     monkeypatch.setattr(toolbox, "SOURCES", (guarded.source,))
+    monkeypatch.setattr(get_settings(), "webhook_allowed_hosts", "127.0.0.1:9")
+    webhook = await subscribe(owner, "http://127.0.0.1:9/hook")
     agent = await simple_agent(owner, tools=["calculator"])
     experiment = await begin(owner, await create_dataset(owner, ["Pay", "Hi"]), [agent])
     provider = AnsweringProvider(
@@ -386,6 +390,8 @@ async def test_an_approval_is_never_given_by_an_experiment(owner, monkeypatch):
     assert run["status"] == "cancelled"
     pending = await owner.client.get("/approvals", params={"status": "pending"})
     assert pending.json()["total"] == 0
+    # Webhooks hear neither of the request nor of the runs.
+    assert await deliveries(owner, webhook) == []
 
 
 class TestInterruptions:

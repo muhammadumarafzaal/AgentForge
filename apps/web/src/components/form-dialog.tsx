@@ -24,6 +24,7 @@ export function FormDialog({
   pending,
   error,
   readOnly = false,
+  destructive = false,
   className,
   onSubmit,
   children,
@@ -37,6 +38,8 @@ export function FormDialog({
   error: unknown;
   /** Only shows the values. There is nothing to submit. */
   readOnly?: boolean;
+  /** Submitting removes something. */
+  destructive?: boolean;
   className?: string;
   onSubmit: FormEventHandler<HTMLFormElement>;
   children: ReactNode;
@@ -58,7 +61,11 @@ export function FormDialog({
               {readOnly ? "Close" : "Cancel"}
             </Button>
             {!readOnly && (
-              <Button type="submit" disabled={pending}>
+              <Button
+                type="submit"
+                variant={destructive ? "destructive" : "default"}
+                disabled={pending}
+              >
                 {submitLabel}
               </Button>
             )}

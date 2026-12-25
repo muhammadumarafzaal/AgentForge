@@ -14,11 +14,23 @@ from agentforge.execution.runner import RunExecutor
 from agentforge.gateway.types import ErrorKind, ProviderError, Usage
 from agentforge.models import AgentRun, EmbeddingInvocation, ModelInvocation, UsageDay
 from agentforge.services.usage import Period
+from agentforge.workflows.nodes import tool as tool_node
 from tests.conftest import API_ROOT, create_agent, create_provider, owner_connection
 from tests.deployment_support import call, call_and_execute, caller, create_key, deploy
 from tests.support import ScriptedProvider, calls, execute, says, start
 from tests.test_knowledge import create_base
-from tests.workflow_support import advance, begin, chain, mock_model, node, save
+from tests.workflow_support import (
+    Crash,
+    FakeTool,
+    abandon,
+    advance,
+    begin,
+    chain,
+    mock_model,
+    node,
+    save,
+    tool,
+)
 from tests.workflow_support import start as flow_start
 
 NO_LIMITS = {
@@ -201,6 +213,55 @@ async def test_a_workflow_run_counts_once_with_everything_it_used(owner):
 
     await advance(owner, await begin(owner, flow), ScriptedProvider(says("Hi"), says("Done")))
     assert await refused() == "max_daily_runs"
+
+
+async def test_resuming_respects_the_limits_without_counting_again(owner):
+    model = await mock_model(owner)
+    steps = (node("llm", name, model=model, prompt="Hi") for name in ("first", "second"))
+    flow = await save(owner, chain(flow_start(), *steps))
+    broken = ScriptedProvider(says("Hi", Usage(600, 300)), ProviderError(ErrorKind.AUTH, "no"))
+    run = await advance(owner, await begin(owner, flow), broken)
+    assert run["status"] == "failed", run
+
+    async def resume(limit: str | None = None) -> None:
+        response = await owner.client.post(f"/workflow-runs/{run['id']}/resume", json={})
+        if limit is None:
+            assert response.status_code == 202, response.text
+            return
+        assert response.status_code == 429, response.text
+        assert response.json()["error"]["details"]["limit"] == limit
+        # The run is as it was, so it can be resumed later.
+        now = (await owner.client.get(f"/workflow-runs/{run['id']}")).json()
+        assert (now["status"], now["error_code"]) == ("failed", run["error_code"])
+
+    await set_limits(owner, max_monthly_tokens=900)
+    await resume("max_monthly_tokens")
+    await set_limits(owner, max_concurrent_runs=1)
+    other = await begin(owner, flow)
+    await resume("max_concurrent_runs")
+    await owner.client.post(f"/workflow-runs/{other['id']}/cancel")
+
+    # Two runs were started today. Continuing one of them is not a third.
+    await set_limits(owner, max_daily_runs=2, max_monthly_runs=2, max_concurrent_runs=1)
+    await resume()
+    # The resumed run occupies the only place again.
+    refused = await owner.client.post("/workflow-runs", json={"workflow_id": flow["id"]})
+    assert refused.json()["error"]["details"]["limit"] == "max_concurrent_runs"
+    assert (await advance(owner, run, ScriptedProvider(says("Hi"))))["status"] == "succeeded"
+    assert (await usage(owner))["daily"][-1]["runs"] == 2
+
+
+async def test_a_run_whose_worker_disappeared_keeps_its_place(owner, monkeypatch):
+    fake = FakeTool(Crash(), "done", read_only=True)
+    monkeypatch.setattr(tool_node, "find_tool", fake.bound)
+    run = await begin(owner, await save(owner, chain(flow_start(), tool())))
+    with pytest.raises(Crash):
+        await advance(owner, run)
+    await abandon(run)
+    await set_limits(owner, max_concurrent_runs=1)
+    resumed = await owner.client.post(f"/workflow-runs/{run['id']}/resume", json={})
+    assert resumed.status_code == 202, resumed.text
+    assert (await advance(owner, run))["status"] == "succeeded"
 
 
 async def test_token_and_cost_limits_stop_the_next_run(owner):

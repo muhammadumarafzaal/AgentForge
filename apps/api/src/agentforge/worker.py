@@ -27,6 +27,7 @@ from agentforge.services.approvals import expire, notify_workflow
 from agentforge.services.email import deliver, enqueue_email
 from agentforge.services.exports import build_export
 from agentforge.services.lifecycle import delete_due_organizations, remove_expired_exports
+from agentforge.services.recovery import requeue_stranded
 from agentforge.services.retention import purge_expired_runs
 from agentforge.services.trace_export import export_finished_traces
 from agentforge.services.webhooks import deliver as attempt_delivery
@@ -115,6 +116,10 @@ async def remove_scheduled(_ctx: dict[str, Any]) -> None:
     await delete_due_organizations()
 
 
+async def recover(_ctx: dict[str, Any]) -> None:
+    await requeue_stranded()
+
+
 async def purge_memories(_ctx: dict[str, Any]) -> None:
     async with session_scope() as session:
         purged = await session.scalar(text("SELECT purge_expired_memories()"))
@@ -162,6 +167,7 @@ class WorkerSettings:
     cron_jobs = [
         cron(purge_memories, minute=17),  # type: ignore[arg-type]
         cron(remove_scheduled, minute=37),  # type: ignore[arg-type]
+        cron(recover, minute=set(range(3, 60, 5))),  # type: ignore[arg-type]
         cron(send_due_webhooks, second={0, 30}),  # type: ignore[arg-type]
         cron(purge_runs, minute=43),  # type: ignore[arg-type]
         cron(export_traces, second={15, 45}),  # type: ignore[arg-type]

@@ -1,7 +1,9 @@
 import { EdgeChangeset, NodeChangeset } from "@xyflow/react";
 import { describe, expect, it } from "vitest";
 
+import { diffConfigs } from "@/lib/agent-form";
 import {
+  comparable,
   createNode,
   readingOrder,
   references,
@@ -202,6 +204,27 @@ describe("workflow definitions", () => {
     const fields = [field("a", "text"), field("b", "number"), field("c", "boolean"), field("d", "text")];
     expect(runInput(fields, { a: "1", b: "2.5" })).toEqual({ a: "1", b: 2.5, c: false });
   });
+});
+
+it("compares versions by what they do, not by where the steps are", () => {
+  const before = starterDefinition();
+  const moved = structuredClone(before);
+  moved.nodes[1].position = { x: 5, y: 5 };
+  moved.edges[0].id = "another id";
+  expect(diffConfigs(comparable(before), comparable(moved))).toEqual([]);
+
+  const tool = createNode("tool", new Set(), { x: 0, y: 0 });
+  const after = structuredClone(before);
+  after.nodes.push({ ...tool, name: "Add" });
+  after.edges = [
+    { id: "a", source: "start", target: "tool", branch: null },
+    { id: "b", source: "tool", target: "end", branch: null },
+  ];
+  expect(diffConfigs(comparable(before), comparable(after))).toEqual([
+    expect.objectContaining({ path: "steps.tool", before: "Not set" }),
+    { path: "connections.start", before: "End", after: "Add" },
+    { path: "connections.tool", before: "Not set", after: "End" },
+  ]);
 });
 
 it("reloads a run once more after a burst of events, one request at a time", async () => {

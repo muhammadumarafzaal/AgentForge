@@ -1,5 +1,6 @@
 """Checks the input of a run against the fields its Start node declares."""
 
+from math import isfinite
 from typing import Any
 
 from agentforge.workflows.definition import InputField, StartNode, WorkflowDefinition
@@ -16,7 +17,10 @@ def _accepts(field: InputField, value: Any) -> bool:
         case "text":
             return isinstance(value, str) and len(value) <= _MAX_TEXT and "\0" not in value
         case "number":
-            return isinstance(value, int | float) and not isinstance(value, bool)
+            # JSON as Python reads it allows NaN and Infinity, which the database cannot store.
+            return (
+                isinstance(value, int | float) and not isinstance(value, bool) and isfinite(value)
+            )
         case "boolean":
             return isinstance(value, bool)
 

@@ -44,12 +44,15 @@ import { formatDate, formatRelative } from "@/lib/format";
 const EVENTS: { value: WebhookEvent; label: string }[] = [
   { value: "run.succeeded", label: "A run succeeded" },
   { value: "run.failed", label: "A run failed" },
+  { value: "approval.requested", label: "A run asks for an approval" },
 ];
 const SHOWN_DELIVERIES = 20;
 
 const schema = z.object({
   url: z.string().trim().min(1, "Enter an address.").max(500),
-  events: z.array(z.enum(["run.succeeded", "run.failed"])).min(1, "Choose at least one."),
+  events: z
+    .array(z.enum(["run.succeeded", "run.failed", "approval.requested"]))
+    .min(1, "Choose at least one."),
   target: z.string(),
 });
 type Values = z.infer<typeof schema>;

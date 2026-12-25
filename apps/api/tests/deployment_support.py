@@ -16,6 +16,11 @@ async def deploy(account: Account, agent: dict, slug: str = "helper", **fields) 
     return response.json()
 
 
+async def deploy_workflow(account: Account, workflow: dict, slug: str = "helper", **fields) -> dict:
+    target = {"agent_id": None, "workflow_id": workflow["id"]}
+    return await deploy(account, workflow, slug, **target, **fields)
+
+
 async def create_key(account: Account, **fields) -> dict:
     response = await account.client.post("/api-keys", json={"name": "Backend"} | fields)
     assert response.status_code == 201, response.text
@@ -30,7 +35,9 @@ def caller(app, key: str) -> httpx.AsyncClient:
     return client
 
 
-async def call(client: httpx.AsyncClient, text: str = "Hello", slug: str = "helper", **fields):
+async def call(
+    client: httpx.AsyncClient, text: str | dict = "Hello", slug: str = "helper", **fields
+):
     headers = fields.pop("headers", {})
     return await client.post(
         f"/deployments/{slug}/invoke",
@@ -39,11 +46,11 @@ async def call(client: httpx.AsyncClient, text: str = "Hello", slug: str = "help
     )
 
 
-async def queued_run(account: Account) -> UUID:
+async def queued_run(account: Account, path: str = "/agent-runs") -> UUID:
     """Wait until a call that is still open has stored its run."""
     async with asyncio.timeout(20):
         while True:
-            response = await account.client.get("/agent-runs?status=queued")
+            response = await account.client.get(f"{path}?status=queued")
             if runs := response.json()["items"]:
                 return UUID(runs[0]["id"])
             await asyncio.sleep(0.02)

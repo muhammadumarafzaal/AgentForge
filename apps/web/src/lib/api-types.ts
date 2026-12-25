@@ -3329,15 +3329,17 @@ export interface components {
          * @enum {string}
          */
         DeliveryStatus: "pending" | "succeeded" | "failed";
-        /** DeploymentIn */
+        /**
+         * DeploymentIn
+         * @description Deploys either an agent or a workflow.
+         */
         DeploymentIn: {
-            /**
-             * Agent Id
-             * Format: uuid
-             */
-            agent_id: string;
-            /** Agent Version Id */
-            agent_version_id?: string | null;
+            /** Agent Id */
+            agent_id?: string | null;
+            /** Workflow Id */
+            workflow_id?: string | null;
+            /** Version Id */
+            version_id?: string | null;
             /** Name */
             name: string;
             /** Slug */
@@ -3365,13 +3367,12 @@ export interface components {
              * Format: uuid
              */
             project_id: string;
-            /**
-             * Agent Id
-             * Format: uuid
-             */
-            agent_id: string;
-            /** Agent Name */
-            agent_name: string;
+            /** Agent Id */
+            agent_id: string | null;
+            /** Workflow Id */
+            workflow_id: string | null;
+            /** Target Name */
+            target_name: string;
             /** Name */
             name: string;
             /** Slug */
@@ -3396,7 +3397,7 @@ export interface components {
         };
         /**
          * DeploymentRunOut
-         * @description A run as the caller of a deployment sees it, without the agent's configuration or tools.
+         * @description A run as the caller of a deployment sees it, without configuration, tools or steps.
          */
         DeploymentRunOut: {
             /**
@@ -3410,7 +3411,7 @@ export interface components {
             revision: number;
             status: components["schemas"]["RunStatus"];
             /** Output */
-            output: string | null;
+            output: unknown;
             error: components["schemas"]["InvocationErrorOut"] | null;
             /** Is Mock */
             is_mock: boolean;
@@ -4125,7 +4126,9 @@ export interface components {
         /** InvokeIn */
         InvokeIn: {
             /** Input */
-            input: string;
+            input: string | {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
             /**
              * Mode
              * @default sync
@@ -5870,10 +5873,10 @@ export interface components {
         /** RevisionIn */
         RevisionIn: {
             /**
-             * Agent Version Id
+             * Version Id
              * Format: uuid
              */
-            agent_version_id: string;
+            version_id: string;
             /**
              * Note
              * @default
@@ -5890,10 +5893,10 @@ export interface components {
             /** Number */
             number: number;
             /**
-             * Agent Version Id
+             * Version Id
              * Format: uuid
              */
-            agent_version_id: string;
+            version_id: string;
             /** Version */
             version: number;
             /** Rollback Of */
@@ -7010,7 +7013,7 @@ export interface components {
          * WebhookEvent
          * @enum {string}
          */
-        WebhookEvent: "run.succeeded" | "run.failed";
+        WebhookEvent: "run.succeeded" | "run.failed" | "approval.requested";
         /** WebhookIn */
         WebhookIn: {
             /** Url */
@@ -7019,7 +7022,8 @@ export interface components {
              * Events
              * @default [
              *       "run.succeeded",
-             *       "run.failed"
+             *       "run.failed",
+             *       "approval.requested"
              *     ]
              */
             events: components["schemas"]["WebhookEvent"][];
@@ -7223,6 +7227,8 @@ export interface components {
              * Format: uuid
              */
             workflow_id: string;
+            /** Deployment Id */
+            deployment_id: string | null;
             /** Workflow Name */
             workflow_name: string;
             /**
@@ -7291,6 +7297,8 @@ export interface components {
              * Format: uuid
              */
             workflow_id: string;
+            /** Deployment Id */
+            deployment_id: string | null;
             /** Workflow Name */
             workflow_name: string;
             /**
@@ -9843,6 +9851,7 @@ export interface operations {
             query?: {
                 project_id?: string | null;
                 agent_id?: string | null;
+                workflow_id?: string | null;
                 limit?: number;
                 offset?: number;
             };
@@ -10124,7 +10133,7 @@ export interface operations {
                     "application/json": components["schemas"]["DeploymentRunOut"];
                 };
             };
-            /** @description The deployment is paused, or the idempotency key was reused. */
+            /** @description The deployment is paused or cannot run, or the idempotency key was reused. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -10979,6 +10988,7 @@ export interface operations {
         parameters: {
             query?: {
                 workflow_id?: string | null;
+                deployment_id?: string | null;
                 project_id?: string | null;
                 status?: components["schemas"]["RunStatus"] | null;
                 limit?: number;

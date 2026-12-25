@@ -38,6 +38,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { DeletionNotice } from "@/components/settings/organization-data";
 import { UsageNotice } from "@/components/usage/usage-notice";
 import { useSession } from "@/lib/session";
 import { useApprovals } from "@/lib/workflow-queries";
@@ -224,6 +225,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </Button>
           <Logo />
         </div>
+        <DeletionNotice />
         <UsageNotice />
         <main id="content" className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 md:px-8 md:py-8">
           {children}

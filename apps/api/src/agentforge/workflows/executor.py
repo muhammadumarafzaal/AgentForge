@@ -171,7 +171,7 @@ class WorkflowExecutor:
         return next(result["outputs"][end]["output"] for end in ends if end in result["outputs"])
 
     async def _paused(self) -> None:
-        await events.publish(self.run_id, "run.waiting_approval")
+        await events.publish(self.run_id, events.WORKFLOW_WAITING)
         # A request to cancel that arrived while the run was pausing.
         if await events.cancel_requested(self.run_id):
             async with session_scope(org_id=self.org_id) as session:

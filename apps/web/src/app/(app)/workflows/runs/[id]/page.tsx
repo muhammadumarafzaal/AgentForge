@@ -114,12 +114,22 @@ export default function WorkflowRunPage() {
           </span>
         }
         description={
-          <Link
-            href={`/observability/traces/${run.trace_id}`}
-            className="font-mono text-xs break-all hover:underline"
-          >
-            Trace {run.trace_id}
-          </Link>
+          <>
+            <Link
+              href={`/observability/traces/${run.trace_id}`}
+              className="font-mono text-xs break-all hover:underline"
+            >
+              Trace {run.trace_id}
+            </Link>
+            {run.deployment_id && (
+              <>
+                {" · "}
+                <Link href={`/deployments/${run.deployment_id}`} className="hover:underline">
+                  Called through a deployment
+                </Link>
+              </>
+            )}
+          </>
         }
         actions={<RunActions run={run} />}
       />

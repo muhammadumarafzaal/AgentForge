@@ -12,13 +12,13 @@ from agentforge.api.routes.invoke import MAX_BODY_BYTES
 from agentforge.core.db import session_scope
 from agentforge.core.redis import get_redis
 from agentforge.core.security import hash_token
-from agentforge.execution import events
 from agentforge.execution.runner import RunExecutor
 from agentforge.gateway.types import ErrorKind, ProviderError
 from agentforge.models import AgentRun, ApiKey
 from tests.conftest import create_agent, default_workspace
-from tests.deployment_support import call, call_and_execute, caller, create_key, deploy, queued_run
+from tests.deployment_support import call, call_and_execute, caller, create_key, deploy
 from tests.support import ScriptedProvider, calls, says
+from tests.workflow_support import decide, guard, pending, resume_agent
 
 
 async def save_version(account, agent: dict, config: dict, prompt: str) -> dict:
@@ -46,7 +46,7 @@ async def test_a_deployment_keeps_its_version_until_someone_deploys_or_rolls_bac
     assert await prompt_used(client, owner) == "ONE"
 
     url = f"/deployments/{deployment['id']}"
-    body = {"agent_version_id": second["id"], "note": "Better prompt"}
+    body = {"version_id": second["id"], "note": "Better prompt"}
     deployed = await owner.client.post(f"{url}/revisions", json=body)
     assert (deployed.json()["live"]["number"], deployed.json()["live"]["version"]) == (2, 2)
     assert await prompt_used(client, owner) == "TWO"
@@ -85,10 +85,7 @@ async def test_concurrent_deploys_take_consecutive_numbers(owner):
     versions = [await save_version(owner, agent, config, f"v{i}") for i in range(3)]
     url = f"/deployments/{deployment['id']}"
     responses = await asyncio.gather(
-        *(
-            owner.client.post(f"{url}/revisions", json={"agent_version_id": v["id"]})
-            for v in versions
-        )
+        *(owner.client.post(f"{url}/revisions", json={"version_id": v["id"]}) for v in versions)
     )
     assert [r.status_code for r in responses] == [201] * 3
     history = (await owner.client.get(f"{url}/revisions")).json()["items"]
@@ -103,7 +100,7 @@ async def test_only_a_version_of_the_same_agent_can_go_live(owner, signup):
     foreign, _ = await create_agent(stranger)
     for version_id in (other["latest_version_id"], foreign["latest_version_id"]):
         response = await owner.client.post(
-            f"/deployments/{deployment['id']}/revisions", json={"agent_version_id": version_id}
+            f"/deployments/{deployment['id']}/revisions", json={"version_id": version_id}
         )
         assert response.status_code == 404
     taken = await owner.client.post(
@@ -148,7 +145,7 @@ async def test_deployments_are_isolated_and_follow_roles(owner, join, signup):
     key = await create_key(owner)
     url = f"/deployments/{deployment['id']}"
     stranger = await signup("Mallory")
-    version = {"agent_version_id": agent["latest_version_id"]}
+    version = {"version_id": agent["latest_version_id"]}
     for response in (
         await stranger.client.get(url),
         await stranger.client.get(f"{url}/revisions"),
@@ -336,19 +333,26 @@ async def test_a_call_that_takes_too_long_says_how_to_follow_it(app, owner):
     assert (await client.get(location)).json()["output"] == "Hi"
 
 
-async def test_a_run_that_needs_an_approval_does_not_block_the_caller(app, owner):
-    agent, _ = await create_agent(owner)
+async def test_a_run_that_needs_an_approval_does_not_block_the_caller(app, owner, monkeypatch):
+    guard(monkeypatch)
+    agent, _ = await create_agent(owner, tools=["calculator"])
     await deploy(owner, agent)
     client = caller(app, (await create_key(owner))["key"])
-    waiting = asyncio.create_task(call(client, mode="sync"))
-    run_id = await queued_run(owner)
-    await events.publish(run_id, "approval.requested", name="refund", arguments={"x": 1})
+    provider = ScriptedProvider(calls("calculator", {"expression": "1"}), says("Done"))
     async with asyncio.timeout(10):
-        response = await waiting
-        assert (response.status_code, response.json()["id"]) == (202, str(run_id))
-        stream = await client.get(f"/deployments/helper/runs/{run_id}/events")
-    assert "event: approval.requested" in stream.text
-    assert "refund" not in stream.text
+        response = await call_and_execute(client, owner, provider)
+        run = response.json()
+        assert (response.status_code, run["status"]) == (202, "waiting_approval")
+        stream = await client.get(f"/deployments/helper/runs/{run['id']}/events")
+    assert parse_events(stream.text)[-1] == ("approval.requested", {})
+    assert "calculator" not in stream.text
+
+    [request] = await pending(owner)
+    await decide(owner, request["id"])
+    assert (await resume_agent(owner, run["id"], request["id"], provider))["output"] == "Done"
+    # The old request does not end a stream that is opened after the decision.
+    stream = await client.get(f"/deployments/helper/runs/{run['id']}/events")
+    assert parse_events(stream.text)[-1] == ("run.succeeded", {"output": "Done"})
 
 
 def parse_events(body: str) -> list[tuple[str, dict]]:
@@ -392,7 +396,7 @@ async def test_idempotency_belongs_to_the_key(app, owner):
     # A repeated request finds its run even after another version went live.
     second = await save_version(owner, agent, config, "TWO")
     await owner.client.post(
-        f"/deployments/{deployment['id']}/revisions", json={"agent_version_id": second["id"]}
+        f"/deployments/{deployment['id']}/revisions", json={"version_id": second["id"]}
     )
     assert (await call(client, **header)).json()["id"] == responses[0].json()["id"]
     different = await call(client, "Something else", **header)

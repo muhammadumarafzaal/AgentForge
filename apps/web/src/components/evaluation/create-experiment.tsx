@@ -31,7 +31,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api, type Agent, type Page } from "@/lib/api";
-import { LIST_LIMIT as VERSION_LIMIT, useAgentVersions } from "@/lib/deployments";
+import { LIST_LIMIT as VERSION_LIMIT, useVersions } from "@/lib/deployments";
 import {
   LIST_LIMIT,
   metricName,
@@ -73,7 +73,7 @@ type Form = UseFormReturn<Values, unknown, Values>;
 
 function VersionPicker({ control, index }: { control: Control<Values, unknown, Values>; index: number }) {
   const agentId = useWatch({ control, name: `agents.${index}.agent_id` });
-  const versions = useAgentVersions(agentId);
+  const versions = useVersions(agentId ? { kind: "agent", id: agentId } : null);
   return (
     <Controller
       control={control}

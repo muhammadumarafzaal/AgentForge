@@ -1,6 +1,6 @@
 "use client";
 
-import type { ComponentProps, ReactNode } from "react";
+import { useId, type ComponentProps, type ReactNode } from "react";
 import type { FieldValues, Path, UseFormReturn } from "react-hook-form";
 
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
@@ -30,7 +30,8 @@ export function TextField<T extends FieldValues>({
   ...props
 }: Props<T>) {
   const { error } = form.getFieldState(name, form.formState);
-  const id = `field-${name.replaceAll(".", "-")}`;
+  // Not the name of the field: a page and a dialog above it can both have a "name".
+  const id = useId();
   const shared = {
     id,
     "aria-invalid": Boolean(error),

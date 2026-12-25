@@ -1,13 +1,13 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Archive, ArchiveRestore, Save } from "lucide-react";
+import { Activity, Archive, ArchiveRestore, Save } from "lucide-react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 
 import { FormDialog } from "@/components/form-dialog";
-import { ErrorState, ListSkeleton, PageHeader } from "@/components/states";
+import { EmptyState, ErrorState, ListSkeleton, PageHeader } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -250,7 +250,14 @@ function Studio({ workflow, version }: { workflow: Workflow; version: WorkflowVe
           />
         </TabsContent>
         <TabsContent value="runs">
-          <WorkflowRuns workflowId={workflow.id} />
+          <WorkflowRuns
+            filter={`workflow_id=${workflow.id}`}
+            empty={
+              <EmptyState icon={Activity} title="No runs yet">
+                Start one from the Run panel of the editor.
+              </EmptyState>
+            }
+          />
         </TabsContent>
       </Tabs>
       {guard}

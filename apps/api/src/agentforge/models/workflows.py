@@ -75,11 +75,16 @@ class WorkflowRun(TenantMixin, IdMixin, Base):
     __table_args__ = (
         UniqueConstraint("organization_id", "id"),
         UniqueConstraint("organization_id", "created_by", "idempotency_key"),
+        UniqueConstraint("api_key_id", "idempotency_key"),
         _tenant_fk("project_id", "projects"),
         _tenant_fk("workflow_id", "workflows"),
         _tenant_fk("workflow_version_id", "workflow_versions"),
+        _tenant_fk("deployment_id", "deployments"),
+        _tenant_fk("deployment_revision_id", "deployment_revisions"),
+        _tenant_fk("api_key_id", "api_keys"),
         Index("ix_workflow_runs_org_created", "organization_id", "created_at"),
         Index("ix_workflow_runs_workflow_created", "workflow_id", "created_at"),
+        Index("ix_workflow_runs_deployment_created", "deployment_id", "created_at"),
         Index("ix_workflow_runs_finished", "finished_at", "id"),
     )
 
@@ -99,6 +104,10 @@ class WorkflowRun(TenantMixin, IdMixin, Base):
     # NULL when any call used a model without a known price.
     cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(14, 8))
     idempotency_key: Mapped[str | None] = mapped_column(String(100))
+    # Set when an API key called a deployment. Such a run acts for no person.
+    deployment_id: Mapped[UUID | None]
+    deployment_revision_id: Mapped[UUID | None]
+    api_key_id: Mapped[UUID | None]
     # Time spent executing. Waiting for an approval is not part of it.
     active_ms: Mapped[int] = mapped_column(server_default="0", default=0)
     # Renewed while a worker executes the run. Once it has passed, another worker may take over.

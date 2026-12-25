@@ -1,19 +1,13 @@
 from typing import Annotated
 from uuid import UUID, uuid4
 
-import structlog
 from fastapi import APIRouter, Depends, Header
 from sqlalchemy import Row, Select, func, select
 from sse_starlette import EventSourceResponse
 
 from agentforge.api.deps import OrgContext, PageDep, require
 from agentforge.api.routes.runs import LastEventId, invocation_out, stream_events
-from agentforge.api.routes.workflows import (
-    check_resources,
-    get_workflow,
-    invalid_workflow,
-    latest_version,
-)
+from agentforge.api.routes.workflows import get_workflow, latest_version
 from agentforge.api.schemas import InvocationOut, Page
 from agentforge.api.workflow_schemas import (
     NodeExecutionOut,
@@ -22,11 +16,10 @@ from agentforge.api.workflow_schemas import (
     WorkflowRunOut,
     WorkflowRunSummaryOut,
 )
-from agentforge.core.errors import AppError, Conflict, NotFound, Unprocessable
+from agentforge.core.errors import Conflict, NotFound
 from agentforge.core.permissions import Permission
 from agentforge.core.redis import enforce_rate_limit
 from agentforge.execution import events
-from agentforge.execution.queue import enqueue_workflow
 from agentforge.models import (
     TERMINAL_STATUSES,
     AgentRun,
@@ -40,13 +33,15 @@ from agentforge.models import (
 )
 from agentforge.services.access import visible_projects
 from agentforge.services.run_privacy import workflow_output_hidden
-from agentforge.services.usage import admit_run, lock_usage
+from agentforge.services.usage import admit_continued_run, lock_usage
+from agentforge.services.workflows import (
+    queue_workflow_run,
+    runnable_definition,
+    submit_workflow_run,
+)
 from agentforge.workflows import runs
-from agentforge.workflows.definition import WorkflowDefinition
-from agentforge.workflows.inputs import InvalidInput, read_input
 from agentforge.workflows.nodes.base import RunContext
 
-log = structlog.get_logger()
 router = APIRouter(prefix="/workflow-runs", tags=["workflow runs"])
 
 ReadCtx = Annotated[OrgContext, Depends(require(Permission.READ))]
@@ -75,6 +70,7 @@ def _summary(row: Row[WorkflowRun, str, int, bool]) -> WorkflowRunSummaryOut:
         trace_id=run.trace_id,
         project_id=run.project_id,
         workflow_id=run.workflow_id,
+        deployment_id=run.deployment_id,
         workflow_name=name,
         workflow_version_id=run.workflow_version_id,
         version=number,
@@ -154,21 +150,6 @@ async def _detail(ctx: OrgContext, run_id: UUID) -> WorkflowRunOut:
     )
 
 
-async def _enqueue(ctx: OrgContext, run: WorkflowRun, reason: str) -> None:
-    try:
-        await enqueue_workflow(ctx.org_id, run.id, reason)
-    except Exception:
-        log.exception("enqueue_failed", run_id=str(run.id))
-        run.status = RunStatus.FAILED
-        run.error_code = "queue_unavailable"
-        run.error_message = "The run could not be queued."
-        run.finished_at = func.now()
-        await ctx.session.commit()
-        error = AppError("The run could not be queued. Try again.", code="queue_unavailable")
-        error.status_code = 503
-        raise error from None
-
-
 @router.post("", status_code=202)
 async def start_workflow_run(
     body: WorkflowRunIn,
@@ -191,48 +172,22 @@ async def start_workflow_run(
         if found is None:
             raise NotFound("Version not found.")
         version = found
-    definition = WorkflowDefinition.model_validate(version.definition)
-    # An agent may have been archived, or a model removed, since the version was saved.
-    if problems := await check_resources(ctx, workflow.project_id, definition):
-        raise invalid_workflow(problems)
-    try:
-        run_input = read_input(definition, body.input)
-    except InvalidInput as error:
-        raise Unprocessable(str(error), code="invalid_input") from None
-
-    run = WorkflowRun(
-        id=uuid4(),
-        organization_id=ctx.org_id,
-        project_id=workflow.project_id,
-        workflow_id=workflow.id,
-        workflow_version_id=version.id,
-        trace_id=uuid4().hex,
-        status=RunStatus.QUEUED,
-        input=run_input,
-        idempotency_key=idempotency_key,
-        created_by=ctx.user.id,
+    run_id = await submit_workflow_run(
+        ctx.session,
+        WorkflowRun(
+            id=uuid4(),
+            organization_id=ctx.org_id,
+            project_id=workflow.project_id,
+            workflow_id=workflow.id,
+            workflow_version_id=version.id,
+            trace_id=uuid4().hex,
+            status=RunStatus.QUEUED,
+            input=body.input,
+            idempotency_key=idempotency_key,
+            created_by=ctx.user.id,
+        ),
     )
-    await lock_usage(ctx.session, ctx.org_id)
-    if idempotency_key is not None:
-        earlier = await ctx.session.scalar(
-            select(WorkflowRun).where(
-                WorkflowRun.organization_id == ctx.org_id,
-                WorkflowRun.created_by == ctx.user.id,
-                WorkflowRun.idempotency_key == idempotency_key,
-            )
-        )
-        if earlier is not None:
-            if earlier.workflow_id != workflow.id or earlier.input != run_input:
-                raise Conflict(
-                    "This idempotency key was used for a different request.",
-                    code="idempotency_mismatch",
-                )
-            return await _detail(ctx, earlier.id)
-    await admit_run(ctx.session, ctx.org_id)
-    ctx.session.add(run)
-    await ctx.session.commit()
-    await _enqueue(ctx, run, "start")
-    return await _detail(ctx, run.id)
+    return await _detail(ctx, run_id)
 
 
 @router.get("")
@@ -240,12 +195,15 @@ async def list_workflow_runs(
     ctx: ReadCtx,
     page: PageDep,
     workflow_id: UUID | None = None,
+    deployment_id: UUID | None = None,
     project_id: UUID | None = None,
     status: RunStatus | None = None,
 ) -> Page[WorkflowRunSummaryOut]:
     query = _visible_runs(ctx)
     if workflow_id:
         query = query.where(WorkflowRun.workflow_id == workflow_id)
+    if deployment_id:
+        query = query.where(WorkflowRun.deployment_id == deployment_id)
     if project_id:
         query = query.where(WorkflowRun.project_id == project_id)
     if status:
@@ -294,6 +252,7 @@ async def cancel_workflow_run(run_id: UUID, ctx: RunCtx) -> WorkflowRunOut:
 async def resume_workflow_run(run_id: UUID, body: ResumeIn, ctx: RunCtx) -> WorkflowRunOut:
     """Continue a failed or abandoned run from its last checkpoint."""
     await _find(ctx, run_id)
+    await lock_usage(ctx.session, ctx.org_id)
     run = await ctx.session.scalar(
         select(WorkflowRun)
         .where(WorkflowRun.id == run_id)
@@ -305,9 +264,8 @@ async def resume_workflow_run(run_id: UUID, body: ResumeIn, ctx: RunCtx) -> Work
     if run.status is not RunStatus.FAILED and not runs.stalled(run):
         raise Conflict("Only a failed run can be resumed.", code="not_resumable")
     version = await ctx.session.get_one(WorkflowVersion, run.workflow_version_id)
-    definition = WorkflowDefinition.model_validate(version.definition)
-    if problems := await check_resources(ctx, run.project_id, definition):
-        raise invalid_workflow(problems)
+    definition = await runnable_definition(ctx.session, run.project_id, version)
+    await admit_continued_run(ctx.session, ctx.org_id, in_progress=run.status is RunStatus.RUNNING)
     await runs.requeue(ctx.session, run)
     await ctx.session.flush()
     context = RunContext(ctx.org_id, run.project_id, run.id, run.created_by)
@@ -322,5 +280,5 @@ async def resume_workflow_run(run_id: UUID, body: ResumeIn, ctx: RunCtx) -> Work
         await runs.accept_repeat(ctx.session, run_id, unsafe)
     await events.reset(run_id)
     await ctx.session.commit()
-    await _enqueue(ctx, run, uuid4().hex)
+    await queue_workflow_run(ctx.session, run, uuid4().hex)
     return await _detail(ctx, run_id)

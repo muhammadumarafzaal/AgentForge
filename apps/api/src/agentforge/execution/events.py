@@ -15,6 +15,8 @@ _ACTIVE_TTL_SECONDS = 7200
 # An approval can take up to a week.
 _WAITING_TTL_SECONDS = 8 * 24 * 3600
 APPROVAL_REQUESTED = "approval.requested"
+# A workflow run asks first. It waits once the steps that do not depend on the answer are done.
+WORKFLOW_WAITING = "run.waiting_approval"
 
 
 @dataclass(frozen=True)
@@ -36,7 +38,7 @@ async def publish(run_id: UUID, event_type: str, **data: Any) -> None:
     if event_type in TERMINAL_EVENTS:
         ttl = _TTL_SECONDS
     else:
-        waiting = event_type == APPROVAL_REQUESTED
+        waiting = event_type in (APPROVAL_REQUESTED, WORKFLOW_WAITING)
         ttl = _WAITING_TTL_SECONDS if waiting else _ACTIVE_TTL_SECONDS
     async with get_redis().pipeline(transaction=True) as pipe:
         pipe.xadd(_stream(run_id), {"type": event_type, "data": json.dumps(data, default=str)})

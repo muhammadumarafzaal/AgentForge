@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 
 import { DevicesSettings } from "@/components/settings/devices";
+import { DeleteSettings, ExportSettings } from "@/components/settings/organization-data";
 import { TextField } from "@/components/text-field";
 import { Button } from "@/components/ui/button";
 import { FieldError, FieldGroup } from "@/components/ui/field";
@@ -114,12 +115,21 @@ export function ProfileSettings() {
 
 export function OrganizationSettings() {
   const { organization, can } = useSession();
+  const canManage = can("org:manage");
   return (
-    <NameForm
-      label="Organization name"
-      value={organization.organization_name}
-      path="/organizations/current"
-      disabled={!can("org:manage")}
-    />
+    <div className="space-y-10">
+      <NameForm
+        label="Organization name"
+        value={organization.organization_name}
+        path="/organizations/current"
+        disabled={!canManage}
+      />
+      {canManage && (
+        <>
+          <ExportSettings />
+          <DeleteSettings />
+        </>
+      )}
+    </div>
   );
 }

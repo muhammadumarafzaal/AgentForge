@@ -8,6 +8,7 @@ import { useSyncExternalStore } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field";
 import { api, errorMessage, organizationStore, type Session } from "@/lib/api";
+import { cn } from "cn";
 
 const TOKEN_KEY = "agentforge.invitation";
 
@@ -67,7 +68,7 @@ export default function InvitePage() {
           </Link>
           <Link
             href="/login?next=/invite"
-            className={buttonVariants({ variant: "outline", size: "lg", className: "w-full" })}
+            className={cn(buttonVariants({ variant: "outline", size: "lg" }), "w-full")}
           >
             Sign in
           </Link>

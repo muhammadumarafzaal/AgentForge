@@ -198,6 +198,28 @@ export function starterDefinition(): WorkflowDefinition {
 
 export type InputField = NodeOf<"start">["config"]["inputs"][number];
 
+export const inputFields = ({ nodes }: Pick<WorkflowDefinition, "nodes">): InputField[] =>
+  nodes.flatMap((node) => (node.type === "start" ? node.config.inputs : []));
+
+/** What a workflow does, arranged so that two versions can be compared setting by setting. Moving
+ * a step on the canvas changes nothing. */
+export function comparable({ nodes, edges, limits }: WorkflowDefinition) {
+  const names = new Map(nodes.map((node) => [node.id, node.name]));
+  const connections: Record<string, string> = {};
+  for (const { source, target, branch } of edges) {
+    const from = branch ? `${source}.${branch}` : source;
+    const to = names.get(target) ?? target;
+    connections[from] = connections[from] ? `${connections[from]}, ${to}` : to;
+  }
+  const steps = Object.fromEntries(
+    nodes.map(({ id, name, type, config, retry, timeout_seconds }) => [
+      id,
+      { name, type, config, retry, timeout_seconds },
+    ]),
+  );
+  return { steps, connections, limits };
+}
+
 /** Read form values as the types the workflow declares. Empty optional fields are left out. */
 export function runInput(fields: InputField[], values: Record<string, string>) {
   const input: Record<string, string | number | boolean> = {};

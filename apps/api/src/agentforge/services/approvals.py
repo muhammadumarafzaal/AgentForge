@@ -28,13 +28,14 @@ from agentforge.models import (
     RunStatus,
 )
 from agentforge.services.audit import record_audit
+from agentforge.services.webhooks import add_approval_event, send_event
 
 log = structlog.get_logger()
 
 DEFAULT_EXPIRY = timedelta(hours=72)
 
 
-def add_approval(
+async def add_approval(
     session: AsyncSession,
     *,
     org_id: UUID,
@@ -47,7 +48,7 @@ def add_approval(
     node_execution_id: UUID | None = None,
     expires_in: timedelta = DEFAULT_EXPIRY,
 ) -> Approval:
-    """Add a pending approval to the current transaction."""
+    """Add a pending approval to the current transaction. Call announce() after the commit."""
     approval = Approval(
         id=uuid4(),
         organization_id=org_id,
@@ -64,6 +65,8 @@ def add_approval(
         expires_at=datetime.now(UTC) + expires_in,
     )
     session.add(approval)
+    await session.flush()
+    await add_approval_event(session, approval)
     return approval
 
 
@@ -78,6 +81,7 @@ async def announce(run_id: UUID, approval: Approval, **details: object) -> None:
         **details,
     )
     await enqueue_expiry(approval.organization_id, approval.id, approval.expires_at)
+    await send_event(approval.organization_id, approval.id)
 
 
 async def latest_approval(session: AsyncSession, agent_run_id: UUID) -> Approval | None:
