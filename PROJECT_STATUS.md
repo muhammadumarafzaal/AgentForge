@@ -22,15 +22,16 @@ Updated 2026-12-25.
 - Overview of runs, success rate, duration and cost
 - Evaluation Lab: versioned datasets with import and export, evaluators by rule, retrieval, similarity or a judge
   model, experiments with limits, comparisons with confidence intervals, and review by people
-- Deployments: a fixed address for one agent version, called with an API key and answered at once, later or as a
+- Deployments: a fixed address for one version of an agent or a workflow, called with an API key and answered at once, later or as a
   stream. History, rollback and pause
-- Signed webhooks with retries when an agent run succeeds or fails
+- Signed webhooks with retries when a run succeeds, fails or waits for an approval
 - Limits on runs, tokens and cost per organization, and plans that an operator assigns
+- Export of an organization's data, and its deletion after seven days in which it can be stopped
 
 ## In progress
 
 - Phase 6, observability
-- Workflows as a target of deployments, and webhooks for approvals
+- Phase 8, SaaS readiness
 
 ## Tests
 
@@ -54,9 +55,9 @@ Updated 2026-12-25.
 - Search compares every passage. A knowledge base is limited to 1,000 documents and 20,000 passages.
 - Scanned documents are not read (no OCR), and results are not reranked by a model.
 - Storage on S3 was tested against a local stand-in only.
+- A person cannot delete their own account in the application.
 - Billing is not connected. Plans only set limits. Storage is not measured.
-- Deployments can be paused, not deleted. A cancelled run sends no webhook.
-- Continuing a failed workflow run is not checked against the limits.
+- Deployments can be paused, not deleted. The form offers the first 100 agents or workflows of a project. A cancelled run sends no webhook.
 - Experiments use real tools. Calls of a judge are counted but not checked against the limits beforehand.
 - Uploads are read by the same workers that execute runs, so many large files delay runs.
 

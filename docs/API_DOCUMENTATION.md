@@ -109,15 +109,18 @@ Events are kept for an hour after a run ends. After that the stream contains onl
 
 ## Deployments
 
-A deployment gives an agent a fixed address and runs exactly the version that was deployed. Create one and an API key
-under Deployments. The key is shown once. It works only on the addresses below, and only for the deployment or
-organization it was created for.
+A deployment gives an agent or a workflow a fixed address and runs exactly the version that was deployed. Create one
+and an API key under Deployments, or with `POST /deployments` and an `agent_id` or a `workflow_id`. The key is shown
+once. It works only on the addresses below, and only for the deployment or organization it was created for.
 
 ```bash
 curl -s -H "Authorization: Bearer $AGENTFORGE_KEY" -H 'Content-Type: application/json' \
   -H 'Idempotency-Key: ticket-4711' \
   -d '{"input": "Where is my order?"}' https://agents.example.com/api/v1/deployments/support/invoke
 ```
+
+The `input` is text for an agent, and an object with the fields of the Start step for a workflow, such as
+`{"input": {"order": 4711}}`. Anything else answers `422 invalid_input`.
 
 | `mode` | Answer |
 | --- | --- |
@@ -128,7 +131,11 @@ curl -s -H "Authorization: Bearer $AGENTFORGE_KEY" -H 'Content-Type: application
 - `GET /deployments/{slug}/runs/{id}` and `.../events` return a run that the same key started. They need the scope
   for reading runs.
 - `RateLimit-*` headers tell how many calls are left in the current minute.
-- A paused deployment answers `409 deployment_paused`.
+- A paused deployment answers `409 deployment_paused`. If something a workflow uses is gone, such as an archived agent,
+  the answer is `409 deployment_unavailable`, and the log of the API says what is missing.
+- A workflow sends no `text.delta`. Its callers do not see its steps, and when it fails they get the error code without
+  the message, which names a step.
+- A key acts for no person, so its runs do not find documents that are limited to certain people.
 - Deploying another version and rolling back both create a new revision, so the history shows what ran at any time.
 
 ## Evaluation
@@ -150,9 +157,15 @@ examples and an error for every other row, and save the examples with `POST /dat
 
 ## Webhooks
 
-AgentForge sends a `POST` when an agent run succeeds or fails, for one deployment or for the whole organization. The
-body holds the event type and the run's id, status, version and usage, but neither input nor output. Read those with
-the run's id.
+AgentForge sends a `POST` for these events, of one deployment or of the whole organization:
+
+| Event | Data |
+| --- | --- |
+| `run.succeeded`, `run.failed` | `run_type` (`agent` or `workflow`), `run_id`, `status`, the version and the usage |
+| `approval.requested` | `approval_id`, `kind`, `run_type`, `run_id`, `workflow_run_id`, `expires_at` |
+
+The body holds neither input nor output, and does not say what is to be approved. Read that with the id. The agent runs
+inside a workflow are not announced on their own, and the runs of an experiment not at all.
 
 Requests are signed as described by [Standard Webhooks](https://www.standardwebhooks.com), whose libraries can verify
 them. Check the signature, and use `webhook-id` to ignore an event that arrives twice. Any `2xx` answer counts as
@@ -180,7 +193,8 @@ version with problems answers `422 invalid_workflow` with the same list.
 
 `POST /workflow-runs` starts a run in the same way as an agent run, with `workflow_id` and an `input` object. Its events
 are at `/workflow-runs/{id}/events`: `node.<status>` for every step, `run.waiting_approval`, and the events of a run
-above except those of models and tools. A run that failed continues with `POST /workflow-runs/{id}/resume`. If a step
+above except those of models and tools. A run that failed continues with `POST /workflow-runs/{id}/resume`, if the limits
+of the organization allow it. If a step
 was cut off and may already have had an effect, the answer is `409 confirm_repeat`; send `{"repeat_interrupted": true}`
 to run it again.
 
@@ -196,6 +210,16 @@ curl -s -b cookies.txt -H 'X-AgentForge-Client: web' -H "X-Organization-Id: $ORG
 The answer is `202` while the worker reads the file, or `200` when the knowledge base already has exactly this content.
 Read `/documents/{id}` until `status` is `ready` or `failed`. `POST /knowledge-bases/{id}/search` returns the passages a
 question finds, with the reasons for their rank.
+
+## Exporting and deleting an organization
+
+Only owners can do this.
+
+- `POST /organizations/current/exports` starts an export and answers `202`. List your exports with `GET` on the same
+  address, and once one is `ready`, fetch the ZIP archive from `.../exports/{id}/download`. It is deleted after 24 hours.
+  An export holds what the person who requested it may see, so nobody else can download it.
+- `POST /organizations/current/deletion` with the exact `name` and your `password` schedules the deletion in seven days.
+  Until then, `DELETE` on the same address cancels it. `deletion_at` in the session and the organization shows the date.
 
 ## MCP servers
 

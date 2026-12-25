@@ -58,9 +58,10 @@ Two tables have no row-level security, because they are read before the caller i
 
 - An API key is shown once. Only its hash is stored. It can start and read runs of deployments and nothing else, and it
   reads only the runs it started. Keys can expire and can be revoked at once.
-- Callers of a deployment see its answer, not the tool calls, the model calls or the internal configuration.
+- Callers of a deployment see its answer, not the tool calls, the model calls, the steps of a workflow or the internal
+  configuration.
 - Webhook secrets are encrypted at rest. Requests are signed and carry a timestamp against replays. They contain no
-  input and no output.
+  input, no output and nothing about the action that waits for an approval.
 - Webhooks go to public `https` addresses only, with the same check on every connection as for MCP servers, and
   redirects are not followed. Exceptions need an entry in `WEBHOOK_ALLOWED_HOSTS`.
 - An organization can lower the limits of its plan. Only the operator can raise a plan's limits, with a script that
@@ -88,6 +89,13 @@ Two tables have no row-level security, because they are read before the caller i
 - Passages, memories and tool results are marked as data when they are sent to a model. This lowers the risk of prompt
   injection and does not remove it. Do not give an agent that reads untrusted documents a powerful tool without an
   approval.
+
+## Export and deletion
+
+- An export contains what the owner who requested it may see. Runs that used documents this person may not read are
+  marked as hidden, without input and output. Credentials are never part of it. The archive is deleted after 24 hours.
+- Deleting an organization needs its name and the password of an owner, and takes effect after seven days. It then
+  removes every row and every file. The accounts of the members stay, and backups keep the data until they expire.
 
 ## Evaluation
 
@@ -128,6 +136,7 @@ entry in `MCP_ALLOWED_HOSTS`.
 
 - Email addresses are not verified. Password recovery needs an SMTP server and is hidden without one.
 - There is no multi-factor authentication or single sign-on.
+- A person cannot delete their own account. An operator has to do that in the database.
 - The Content-Security-Policy allows inline scripts, because prerendered pages cannot carry a nonce.
 - Prompt injection cannot be fully prevented. The controls above limit what a manipulated model can do;
   they do not stop it from giving a wrong answer.
