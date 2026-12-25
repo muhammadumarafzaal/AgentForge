@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 
-import { ErrorState } from "@/components/states";
+import { ErrorState, ListSkeleton } from "@/components/states";
 import { api, type Page } from "@/lib/api";
 import type { Thread, ThreadDetail } from "@/lib/knowledge";
 
@@ -23,6 +23,12 @@ export function EarlierTurns({ threadId, runId }: { threadId: string; runId: str
   });
   if (thread.error)
     return <ErrorState error={thread.error} onRetry={() => void thread.refetch()} />;
+  if (thread.isPending && runId === null)
+    return (
+      <div className="border-b p-4">
+        <ListSkeleton rows={2} />
+      </div>
+    );
   const turns = thread.data?.turns.filter((turn) => turn.id !== runId) ?? [];
   if (turns.length === 0) return null;
   return (
