@@ -11,6 +11,7 @@ from agentforge.services import approvals
 from agentforge.services.recovery import requeue_stranded
 from agentforge.worker import WorkerSettings
 from tests import evaluation_support, workflow_support
+from tests.assistant_support import ask, enable
 from tests.conftest import create_agent, owner_connection
 from tests.support import start
 from tests.test_knowledge import create_base, post_file
@@ -20,7 +21,22 @@ NOW = timedelta(0)
 
 
 @pytest.fixture(autouse=True)
-async def lose_queue(monkeypatch):
+async def _nothing_left_over(_connections):
+    """Other tests leave runs that nobody finished, which would be found here."""
+    connection = await owner_connection()
+    for table in ("agent_runs", "workflow_runs", "experiments", "assistant_runs"):
+        await connection.execute(
+            f"UPDATE {table} SET status = 'cancelled' "  # noqa: S608
+            "WHERE status IN ('queued', 'running', 'waiting_approval')"
+        )
+    await connection.execute(
+        "UPDATE documents SET status = 'failed' WHERE status IN ('pending', 'processing')"
+    )
+    await connection.close()
+
+
+@pytest.fixture(autouse=True)
+async def lose_queue(monkeypatch, _nothing_left_over):
     async def no_expiry(*_args) -> None:
         return None
 
@@ -44,6 +60,22 @@ async def change(statement: str, item: dict) -> None:
     connection = await owner_connection()
     await connection.execute(statement, UUID(item["id"]))
     await connection.close()
+
+
+async def test_a_lost_question_to_an_assistant_does_not_block_its_conversation(owner, lose_queue):
+    await enable(owner)
+    asked = await ask(owner, "Hello")
+    statement = "UPDATE assistant_runs SET status = 'running', started_at = now() WHERE id = $1"
+    await change(statement, asked)
+    await lose_queue()
+
+    await requeue_stranded()
+    assert await work() == 0
+
+    await requeue_stranded(NOW)
+    assert await work() == 1
+    turn = (await owner.client.get(f"/assistant/runs/{asked['id']}")).json()
+    assert (turn["status"], turn["error_code"]) == ("failed", "worker_lost")
 
 
 async def test_everything_that_was_queued_is_queued_again(owner, lose_queue):

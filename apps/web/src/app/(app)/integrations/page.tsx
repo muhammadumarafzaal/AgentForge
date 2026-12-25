@@ -10,12 +10,14 @@ import { z } from "zod";
 
 import { ConfirmButton } from "@/components/confirm-button";
 import { FormDialog } from "@/components/form-dialog";
+import { PAGE_SIZE, Pagination } from "@/components/pagination";
 import { Picker } from "@/components/picker";
 import { MockBadge } from "@/components/run-status";
 import { EmptyState, ErrorState, ListSkeleton, PageHeader } from "@/components/states";
 import { TextField } from "@/components/text-field";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import {
   Table,
@@ -41,7 +43,17 @@ const KINDS: Record<ProviderKind, string> = {
   openai: "OpenAI",
   anthropic: "Anthropic",
   gemini: "Google Gemini",
+  openrouter: "OpenRouter",
+  groq: "Groq",
   ollama: "Ollama",
+};
+
+const KEY_PAGES: Partial<Record<ProviderKind, string>> = {
+  openai: "https://platform.openai.com/api-keys",
+  anthropic: "https://platform.claude.com/settings/keys",
+  gemini: "https://aistudio.google.com/apikey",
+  openrouter: "https://openrouter.ai/settings/keys",
+  groq: "https://console.groq.com/keys",
 };
 
 function useInvalidate() {
@@ -53,7 +65,7 @@ function useInvalidate() {
 }
 
 const connectSchema = z.object({
-  kind: z.enum(["mock", "openai", "anthropic", "gemini", "ollama"]),
+  kind: z.enum(["mock", "openai", "anthropic", "gemini", "openrouter", "groq", "ollama"]),
   name: z.string().trim().min(1, "Enter a name.").max(120),
   api_key: z.string(),
   base_url: z.string(),
@@ -138,7 +150,14 @@ function ConnectProvider({ onClose }: { onClose: () => void }) {
           label="API key"
           type="password"
           autoComplete="off"
-          description="Stored encrypted. It cannot be viewed again after saving."
+          description={
+            <>
+              <a href={KEY_PAGES[kind]} target="_blank" rel="noreferrer">
+                Create a key at {KINDS[kind]}
+              </a>
+              . It is stored encrypted and cannot be viewed again after saving.
+            </>
+          }
         />
       )}
       {info?.custom_base_url && (
@@ -320,6 +339,8 @@ function ProviderRow({ provider, canManage }: { provider: Provider; canManage: b
 function ModelCatalog({ providers, canManage }: { providers: Provider[]; canManage: boolean }) {
   const models = useModels();
   const [editing, setEditing] = useState<CatalogModel | null>(null);
+  const [search, setSearch] = useState("");
+  const [offset, setOffset] = useState(0);
   const names = new Map(providers.map((p) => [p.id, p.name]));
   if (models.error)
     return <ErrorState error={models.error} onRetry={() => void models.refetch()} />;
@@ -331,43 +352,67 @@ function ModelCatalog({ providers, canManage }: { providers: Provider[]; canMana
       </p>
     );
   const show = (value: string | null) => (value === null ? "Not set" : `$${Number(value)}`);
+  const words = search.toLowerCase().split(/\s+/);
+  const found = models.data.filter((model) => {
+    const text = `${model.model} ${model.display_name} ${names.get(model.provider_id)}`.toLowerCase();
+    return words.every((word) => text.includes(word));
+  });
   return (
-    <div className="overflow-x-auto rounded-lg border">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Model</TableHead>
-            <TableHead>Provider</TableHead>
-            <TableHead className="text-right">Input</TableHead>
-            <TableHead className="text-right">Output</TableHead>
-            {canManage && <TableHead className="sr-only">Actions</TableHead>}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {models.data.map((model) => (
-            <TableRow key={model.id}>
-              <TableCell className="font-mono text-[13px]">{model.model}</TableCell>
-              <TableCell className="text-muted-foreground">{names.get(model.provider_id)}</TableCell>
-              <TableCell className="text-right tabular-nums">{show(model.input_price)}</TableCell>
-              <TableCell className="text-right tabular-nums">{show(model.output_price)}</TableCell>
-              {canManage && (
-                <TableCell className="text-right">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    aria-label={`Edit price of ${model.model}`}
-                    onClick={() => setEditing(model)}
-                  >
-                    Edit price
-                  </Button>
-                </TableCell>
-              )}
+    <>
+      {models.data.length > PAGE_SIZE && (
+        <Input
+          type="search"
+          aria-label="Search models"
+          placeholder="Search models"
+          className="mb-3 max-w-xs"
+          value={search}
+          onChange={(event) => {
+            setSearch(event.target.value);
+            setOffset(0);
+          }}
+        />
+      )}
+      <div className="overflow-x-auto rounded-lg border">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Model</TableHead>
+              <TableHead>Provider</TableHead>
+              <TableHead className="text-right">Input</TableHead>
+              <TableHead className="text-right">Output</TableHead>
+              {canManage && <TableHead className="sr-only">Actions</TableHead>}
             </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+          </TableHeader>
+          <TableBody>
+            {found.slice(offset, offset + PAGE_SIZE).map((model) => (
+              <TableRow key={model.id}>
+                <TableCell className="font-mono text-[13px]">{model.model}</TableCell>
+                <TableCell className="text-muted-foreground">{names.get(model.provider_id)}</TableCell>
+                <TableCell className="text-right tabular-nums">{show(model.input_price)}</TableCell>
+                <TableCell className="text-right tabular-nums">{show(model.output_price)}</TableCell>
+                {canManage && (
+                  <TableCell className="text-right">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      aria-label={`Edit price of ${model.model}`}
+                      onClick={() => setEditing(model)}
+                    >
+                      Edit price
+                    </Button>
+                  </TableCell>
+                )}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+      {found.length === 0 && (
+        <p className="mt-3 text-sm text-muted-foreground">No model matches your search.</p>
+      )}
+      <Pagination offset={offset} total={found.length} onChange={setOffset} />
       {editing && <EditPrice model={editing} onClose={() => setEditing(null)} />}
-    </div>
+    </>
   );
 }
 
@@ -395,7 +440,7 @@ export default function IntegrationsPage() {
       ) : providers.data.length === 0 ? (
         <EmptyState icon={Plug} title="No providers connected" action={connectButton}>
           {canManage
-            ? "Connect OpenAI, Anthropic, Gemini or Ollama. To explore without a key, use the mock provider."
+            ? "Connect OpenAI, Anthropic, Gemini, OpenRouter, Groq or Ollama. To explore without a key, use the mock provider."
             : "Ask an administrator to connect a model provider."}
         </EmptyState>
       ) : (

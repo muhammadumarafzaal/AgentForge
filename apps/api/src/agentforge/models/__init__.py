@@ -13,6 +13,16 @@ from agentforge.models.agents import (
     ToolExecution,
 )
 from agentforge.models.approvals import Approval, ApprovalKind, ApprovalStatus
+from agentforge.models.assistants import (
+    AssistantKey,
+    AssistantProposal,
+    AssistantRun,
+    AssistantSettings,
+    AssistantThread,
+    AssistantToolCall,
+    ProposalKind,
+    ProposalStatus,
+)
 from agentforge.models.base import Base, TenantMixin
 from agentforge.models.deployments import (
     ApiKey,
@@ -98,6 +108,12 @@ __all__ = [
     "ApprovalKind",
     "ApprovalPolicy",
     "ApprovalStatus",
+    "AssistantKey",
+    "AssistantProposal",
+    "AssistantRun",
+    "AssistantSettings",
+    "AssistantThread",
+    "AssistantToolCall",
     "AuditLog",
     "AuthSession",
     "Base",
@@ -149,6 +165,8 @@ __all__ = [
     "OrganizationQuota",
     "Plan",
     "Project",
+    "ProposalKind",
+    "ProposalStatus",
     "ProviderCredential",
     "ResultStatus",
     "RetrievalLog",

@@ -84,8 +84,9 @@ async def record_attempt(
     run_id: UUID | None = None,
     node_execution_id: UUID | None = None,
     experiment_result_id: UUID | None = None,
+    assistant_run_id: UUID | None = None,
 ) -> None:
-    """Store an attempt, made by an agent run, a workflow node or a judge, and meter it."""
+    """Store an attempt of an agent run, a workflow node, a judge or an assistant, and meter it."""
     candidate, usage, error = attempt.candidate, attempt.usage, attempt.error
     record = ModelInvocation(
         id=attempt.id,
@@ -93,6 +94,7 @@ async def record_attempt(
         run_id=run_id,
         node_execution_id=node_execution_id,
         experiment_result_id=experiment_result_id,
+        assistant_run_id=assistant_run_id,
         provider_id=candidate.ref.provider_id,
         provider_kind=candidate.kind,
         model=candidate.ref.model,

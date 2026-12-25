@@ -45,6 +45,9 @@ x-api: &api
   # The API stores uploaded documents and the worker reads them.
   volumes:
     - documents:/var/lib/agentforge/documents
+  # Lets an Ollama server on this machine be allowed as host.docker.internal:11434, also on Linux.
+  extra_hosts:
+    - host.docker.internal:host-gateway
 
 services:
   postgres:

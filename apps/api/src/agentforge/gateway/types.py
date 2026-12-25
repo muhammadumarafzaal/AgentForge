@@ -2,6 +2,7 @@
 
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
+from decimal import Decimal
 from enum import StrEnum
 from typing import Any, Literal, Protocol
 
@@ -12,6 +13,8 @@ class ProviderKind(StrEnum):
     ANTHROPIC = "anthropic"
     GEMINI = "gemini"
     OLLAMA = "ollama"
+    OPENROUTER = "openrouter"
+    GROQ = "groq"
 
 
 @dataclass(frozen=True)
@@ -34,6 +37,8 @@ CAPABILITIES: dict[ProviderKind, Capabilities] = {
     ProviderKind.ANTHROPIC: Capabilities(temperature=False, effort=True, embeddings=False),
     ProviderKind.GEMINI: Capabilities(),
     ProviderKind.OLLAMA: Capabilities(requires_key=False, custom_base_url=True),
+    ProviderKind.OPENROUTER: Capabilities(embeddings=False),
+    ProviderKind.GROQ: Capabilities(embeddings=False),
 }
 
 Effort = Literal["low", "medium", "high", "xhigh", "max"]
@@ -112,10 +117,21 @@ StreamEvent = TextDelta | Completed
 
 
 @dataclass(frozen=True)
+class Price:
+    """US dollars per million tokens."""
+
+    input: Decimal
+    output: Decimal
+    cached_input: Decimal | None = None
+
+
+@dataclass(frozen=True)
 class ModelInfo:
     id: str
     display_name: str
     context_window: int | None = None
+    # Only when the provider says so itself.
+    price: Price | None = None
 
 
 class ErrorKind(StrEnum):

@@ -116,7 +116,7 @@ async def _add_models(
     """Add models the catalog does not have yet. Existing rows keep their edited prices."""
     rows: list[dict[str, Any]] = []
     for model in models:
-        price = default_price(provider.kind, model.id)
+        price = model.price or default_price(provider.kind, model.id)
         rows.append(
             {
                 "id": uuid4(),
@@ -127,6 +127,7 @@ async def _add_models(
                 "context_window": model.context_window,
                 "input_price": price.input if price else None,
                 "output_price": price.output if price else None,
+                "cached_input_price": price.cached_input if price else None,
             }
         )
     if rows:

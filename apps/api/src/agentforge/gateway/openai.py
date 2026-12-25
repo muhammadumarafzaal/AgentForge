@@ -30,11 +30,11 @@ class OpenAIProvider:
     """OpenAI Chat Completions."""
 
     kind = ProviderKind.OPENAI
+    base_url = "https://api.openai.com/v1/"
+    max_tokens_field = "max_completion_tokens"
 
     def __init__(self, api_key: str, transport: httpx.AsyncBaseTransport | None = None) -> None:
-        self._http = HttpClient(
-            "https://api.openai.com/v1/", {"Authorization": f"Bearer {api_key}"}, transport
-        )
+        self._http = HttpClient(self.base_url, {"Authorization": f"Bearer {api_key}"}, transport)
 
     async def aclose(self) -> None:
         await self._http.aclose()
@@ -70,7 +70,7 @@ class OpenAIProvider:
         body: dict[str, Any] = {
             "model": request.model,
             "messages": messages,
-            "max_completion_tokens": request.max_output_tokens,
+            self.max_tokens_field: request.max_output_tokens,
             "stream": True,
             "stream_options": {"include_usage": True},
         }
@@ -104,7 +104,8 @@ class OpenAIProvider:
         async for chunk in self._http.post_sse("chat/completions", self._body(request)):
             if error := chunk.get("error"):
                 raise ProviderError(ErrorKind.UNAVAILABLE, str(error.get("message"))[:500])
-            if counts := chunk.get("usage"):
+            # Groq also reports it in a field of its own.
+            if counts := chunk.get("usage") or (chunk.get("x_groq") or {}).get("usage"):
                 usage = Usage(
                     counts.get("prompt_tokens", 0),
                     counts.get("completion_tokens", 0),

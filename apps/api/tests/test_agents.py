@@ -5,6 +5,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.exc import DBAPIError
 
 from agentforge.core.db import session_scope
+from agentforge.gateway.types import CAPABILITIES
 from agentforge.models import AgentVersion, ProviderCredential
 from tests.conftest import create_agent, create_project, create_provider
 
@@ -20,6 +21,12 @@ async def test_provider_key_is_encrypted_and_never_returned(owner):
     async with session_scope(org_id=owner.org_id) as session:
         stored = await session.scalar(select(ProviderCredential.encrypted_value))
     assert SECRET.encode() not in stored
+
+
+@pytest.mark.parametrize("kind", [k for k, c in CAPABILITIES.items() if c.requires_key])
+async def test_every_hosted_provider_can_be_connected(owner, kind):
+    provider = await create_provider(owner, kind, api_key="test-key-1234")
+    assert (provider["kind"], provider["key_last_four"]) == (kind, "1234")
 
 
 async def test_provider_input_rules(owner, join):

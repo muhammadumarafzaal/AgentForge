@@ -77,6 +77,17 @@ Two tables have no row-level security, because they are read before the caller i
 - Whoever decides sees the action in full, with secrets redacted, even when it repeats a document they could not
   open themselves. An approval given without seeing the action would be worth nothing.
 
+## Built-in assistants
+
+- An assistant sees only what the person who asks may see. Role and membership are read again for every tool call,
+  and the model cannot name another person or organization.
+- An assistant changes nothing. It stores a proposal, which only that person can confirm, once and within 24 hours. The
+  database does not let the application alter a stored proposal, and confirming checks every right again.
+- Conversations and proposals are encrypted, and the database shows them only to the person they belong to.
+  Text that is searched for is recorded unencrypted, as for other searches, and live events stay in Redis for up to
+  two hours.
+- A person keeps the passages quoted in their own conversation after losing access to the document.
+
 ## Documents and memory
 
 - A document can be limited to roles and people. A search by an agent or a workflow applies the rights of the person

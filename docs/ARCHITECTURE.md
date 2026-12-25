@@ -11,7 +11,7 @@ flowchart LR
   A -->|enqueue run id| R[(Redis)]
   R -->|job| X[Execution worker]
   X -->|LangGraph run| G[Model gateway]
-  G --> L[OpenAI / Anthropic / Gemini / Ollama / mock]
+  G --> L[OpenAI / Anthropic / Gemini / OpenRouter / Groq / Ollama / mock]
   X -->|tools| M[MCP servers]
   X -->|run, traces, usage| P
   A -->|uploads| S[(Document storage)]
@@ -87,6 +87,14 @@ workflow run. Each example is a normal agent run that acts for the person who st
 rules, comparisons of vectors, or a judge: a model that rates an answer on one criterion and returns JSON. A judgement
 that is missing or invalid is recorded as missing and never replaced by a default score.
 
+## Built-in assistants
+
+Six assistants answer questions about the organization: a supervisor that hands over to five specialists. Their
+prompts and tools are versioned in `assistants/`, and a run records the versions it used. They share the model loop,
+the metering and the limits with agents. Their conversations have tables of their own, because they are private to one
+person. The tools call the same functions as the API with the rights of that person. A change is stored as a proposal
+and made by the API when the person confirms it.
+
 ## Deployments and usage
 
 A deployment points to its latest revision, and a revision to one immutable version of an agent or a workflow. A rollback is a new revision. An
@@ -110,7 +118,7 @@ again. A job checks what is left to do before it starts, so a second one does no
 
 | Decision | Reason |
 | --- | --- |
-| Own provider adapters, not LiteLLM | Four providers are in scope. Thin adapters keep capability differences explicit and keep credentials out of a third-party layer's logging. Anthropic goes through its official SDK, the others through `httpx`. |
+| Own provider adapters, not LiteLLM | A few providers are in scope. Thin adapters keep capability differences explicit and keep credentials out of a third-party layer's logging. Anthropic goes through its official SDK, the others through `httpx`. |
 | arq on Redis for jobs | Redis is already required for streaming and rate limits. Run state lives in PostgreSQL, so the queue can be replaced. |
 | Agent versions are append-only | Runs, evaluations and deployments must refer to configuration that cannot change. The application role has no UPDATE or DELETE privilege on them. |
 | Cookie sessions through a same-origin proxy | Tokens stay in `httpOnly` cookies, out of reach of scripts, and no CORS setup is needed. |

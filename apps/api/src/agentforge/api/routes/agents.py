@@ -103,6 +103,13 @@ async def _check_mcp_tools(ctx: OrgContext, project_id: UUID, config: AgentConfi
         )
 
 
+async def check_config(ctx: OrgContext, project_id: UUID, config: AgentConfig) -> None:
+    """Everything the configuration refers to exists and may be used in this project."""
+    await check_models(ctx.session, ctx.org_id, config)
+    await _check_mcp_tools(ctx, project_id, config)
+    await check_knowledge(ctx, project_id, config)
+
+
 def _audit(ctx: OrgContext, action: str, agent_id: UUID, **details: object) -> None:
     record_audit(
         ctx.session,
@@ -168,12 +175,10 @@ async def list_agents(
     )
 
 
-@router.post("/agents", status_code=201)
-async def create_agent(body: AgentIn, ctx: WriteCtx) -> AgentOut:
+async def add_agent(ctx: OrgContext, body: AgentIn) -> Agent:
+    """Add an agent with its first version to the transaction."""
     await get_project(ctx, body.project_id, active=True)
-    await check_models(ctx.session, ctx.org_id, body.config)
-    await _check_mcp_tools(ctx, body.project_id, body.config)
-    await check_knowledge(ctx, body.project_id, body.config)
+    await check_config(ctx, body.project_id, body.config)
     agent = Agent(
         id=uuid4(),
         organization_id=ctx.org_id,
@@ -191,6 +196,12 @@ async def create_agent(body: AgentIn, ctx: WriteCtx) -> AgentOut:
         ) from None
     ctx.session.add(_version(ctx, agent.id, 1, body))
     _audit(ctx, "agent.created", agent.id, name=body.name)
+    return agent
+
+
+@router.post("/agents", status_code=201)
+async def create_agent(body: AgentIn, ctx: WriteCtx) -> AgentOut:
+    agent = await add_agent(ctx, body)
     await ctx.session.commit()
     await ctx.session.refresh(agent)
     return (await _out(ctx, [agent]))[0]
@@ -239,20 +250,24 @@ async def list_versions(agent_id: UUID, ctx: ReadCtx, page: PageDep) -> Page[Ver
     )
 
 
-@router.post("/agents/{agent_id}/versions", status_code=201)
-async def save_version(agent_id: UUID, body: VersionIn, ctx: WriteCtx) -> VersionOut:
+async def add_version(ctx: OrgContext, agent_id: UUID, body: VersionIn) -> AgentVersion:
+    """Add the next version to the transaction."""
     # The row lock makes concurrent saves take consecutive numbers.
     agent = await get_agent(ctx, agent_id, lock=True)
     if agent.archived_at is not None:
         raise Conflict("Restore this agent before editing it.", code="archived")
-    await check_models(ctx.session, ctx.org_id, body.config)
-    await _check_mcp_tools(ctx, agent.project_id, body.config)
-    await check_knowledge(ctx, agent.project_id, body.config)
+    await check_config(ctx, agent.project_id, body.config)
     number = (await latest_version(ctx, agent_id)).number + 1
     version = _version(ctx, agent_id, number, body)
     ctx.session.add(version)
     agent.updated_at = datetime.now(UTC)
     _audit(ctx, "agent.version_saved", agent_id, number=number)
+    return version
+
+
+@router.post("/agents/{agent_id}/versions", status_code=201)
+async def save_version(agent_id: UUID, body: VersionIn, ctx: WriteCtx) -> VersionOut:
+    version = await add_version(ctx, agent_id, body)
     await ctx.session.commit()
     await ctx.session.refresh(version)
     return VersionOut.model_validate(version)

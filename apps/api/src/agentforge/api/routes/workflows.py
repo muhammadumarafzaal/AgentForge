@@ -80,7 +80,7 @@ async def _checked(
     return definition, problems
 
 
-async def _require_valid(
+async def require_valid(
     ctx: OrgContext, project_id: UUID, raw: RawDefinition
 ) -> WorkflowDefinition:
     definition, problems = await _checked(ctx, project_id, raw)
@@ -176,10 +176,10 @@ async def list_workflows(
     )
 
 
-@router.post("/workflows", status_code=201)
-async def create_workflow(body: WorkflowIn, ctx: WriteCtx) -> WorkflowOut:
+async def add_workflow(ctx: OrgContext, body: WorkflowIn) -> Workflow:
+    """Add a workflow with its first version to the transaction."""
     await get_project(ctx, body.project_id, active=True)
-    definition = await _require_valid(ctx, body.project_id, body.definition)
+    definition = await require_valid(ctx, body.project_id, body.definition)
     workflow = Workflow(
         id=uuid4(),
         organization_id=ctx.org_id,
@@ -195,6 +195,12 @@ async def create_workflow(body: WorkflowIn, ctx: WriteCtx) -> WorkflowOut:
         raise _name_taken() from None
     ctx.session.add(_version(ctx, workflow.id, 1, definition, body.note))
     _audit(ctx, "workflow.created", workflow.id, name=body.name)
+    return workflow
+
+
+@router.post("/workflows", status_code=201)
+async def create_workflow(body: WorkflowIn, ctx: WriteCtx) -> WorkflowOut:
+    workflow = await add_workflow(ctx, body)
     await ctx.session.commit()
     await ctx.session.refresh(workflow)
     return (await _out(ctx, [workflow]))[0]
@@ -248,20 +254,28 @@ async def list_workflow_versions(
     )
 
 
-@router.post("/workflows/{workflow_id}/versions", status_code=201)
-async def save_workflow_version(
-    workflow_id: UUID, body: WorkflowVersionIn, ctx: WriteCtx
-) -> WorkflowVersionOut:
+async def add_workflow_version(
+    ctx: OrgContext, workflow_id: UUID, body: WorkflowVersionIn
+) -> WorkflowVersion:
+    """Add the next version to the transaction."""
     # The row lock makes concurrent saves take consecutive numbers.
     workflow = await get_workflow(ctx, workflow_id, lock=True)
     if workflow.archived_at is not None:
         raise Conflict("Restore this workflow before editing it.", code="archived")
-    definition = await _require_valid(ctx, workflow.project_id, body.definition)
+    definition = await require_valid(ctx, workflow.project_id, body.definition)
     number = (await latest_version(ctx, workflow_id)).number + 1
     version = _version(ctx, workflow_id, number, definition, body.note)
     ctx.session.add(version)
     workflow.updated_at = datetime.now(UTC)
     _audit(ctx, "workflow.version_saved", workflow_id, number=number)
+    return version
+
+
+@router.post("/workflows/{workflow_id}/versions", status_code=201)
+async def save_workflow_version(
+    workflow_id: UUID, body: WorkflowVersionIn, ctx: WriteCtx
+) -> WorkflowVersionOut:
+    version = await add_workflow_version(ctx, workflow_id, body)
     await ctx.session.commit()
     await ctx.session.refresh(version)
     return WorkflowVersionOut.model_validate(version)

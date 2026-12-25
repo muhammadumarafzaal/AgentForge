@@ -121,7 +121,8 @@ Not included:
 - Credentials: provider keys, credentials of MCP servers, API keys and webhook secrets.
 - The input and output of runs that used documents or personal memory you may not read. They have
   "hidden": true.
-- Personal memory and conversations of other people.
+- Personal memory and conversations of other people, and all conversations with the built-in
+  assistants.
 - Data that can be computed again, such as passages, vectors and saved states of runs.
 - Traces, approvals and the scores of experiments. Experiments can be exported on their own page.
 """

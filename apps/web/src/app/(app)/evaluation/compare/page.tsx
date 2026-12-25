@@ -9,7 +9,7 @@ import { ChangesChart } from "@/components/evaluation/changes-chart";
 import { MockNotice, VerdictLabel } from "@/components/evaluation/statuses";
 import { PAGE_SIZE, Pagination } from "@/components/pagination";
 import { Picker } from "@/components/picker";
-import { ErrorState, ListSkeleton, PageHeader } from "@/components/states";
+import { EmptyState, ErrorState, ListSkeleton, PageHeader } from "@/components/states";
 import { buttonVariants } from "@/components/ui/button";
 import {
   Table,
@@ -191,10 +191,7 @@ function Examples({ comparison }: { comparison: Comparison }) {
   );
 }
 
-function ComparisonView() {
-  const params = useSearchParams();
-  const baseline = params.get("baseline") ?? "";
-  const candidate = params.get("candidate") ?? "";
+function ComparisonView({ baseline, candidate }: { baseline: string; candidate: string }) {
   const query = useComparison(baseline, candidate);
   if (query.error)
     return (
@@ -264,10 +261,33 @@ function ComparisonView() {
   );
 }
 
+function Selection() {
+  const params = useSearchParams();
+  const baseline = params.get("baseline");
+  const candidate = params.get("candidate");
+  if (baseline && candidate) return <ComparisonView baseline={baseline} candidate={candidate} />;
+  return (
+    <>
+      <PageHeader title="Comparison" />
+      <EmptyState
+        icon={ArrowLeftRight}
+        title="Nothing to compare yet"
+        action={
+          <Link href="/evaluation" className={cn(buttonVariants({ variant: "outline" }))}>
+            Go to experiments
+          </Link>
+        }
+      >
+        Open an experiment and choose Compare to see two versions of an agent side by side.
+      </EmptyState>
+    </>
+  );
+}
+
 export default function ComparePage() {
   return (
     <Suspense fallback={<ListSkeleton />}>
-      <ComparisonView />
+      <Selection />
     </Suspense>
   );
 }

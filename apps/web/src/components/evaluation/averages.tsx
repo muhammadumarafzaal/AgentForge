@@ -145,7 +145,7 @@ export function AverageChart({ experiment }: { experiment: Experiment }) {
       ) : (
         <div aria-hidden className="h-52">
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={data} margin={{ top: 4, right: 0, bottom: 0, left: 0 }}>
+            <BarChart accessibilityLayer={false} data={data} margin={{ top: 4, right: 0, bottom: 0, left: 0 }}>
               <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
               <XAxis
                 dataKey="name"

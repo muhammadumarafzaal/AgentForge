@@ -143,7 +143,12 @@ async def _citations(ctx: OrgContext, run_id: UUID) -> list[CitationOut]:
         .where(RetrievalLog.run_id == run_id)
         .order_by(RetrievalLog.created_at)
     )
-    results = {result["number"]: result for results in found for result in results}
+    return await readable_citations(ctx, [result for results in found for result in results])
+
+
+async def readable_citations(ctx: OrgContext, found: list[dict[str, Any]]) -> list[CitationOut]:
+    """Stored passages in the order of their numbers, named only where the caller may read them."""
+    results = {result["number"]: result for result in found}
     ids = {UUID(result["document_id"]) for result in results.values()}
     readable = {
         str(document.id): document

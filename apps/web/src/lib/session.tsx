@@ -101,7 +101,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   if (session.error && !signedOut)
     return <ErrorState error={session.error} onRetry={() => void session.refetch()} />;
   return (
-    <div className="flex min-h-screen" aria-busy="true" aria-label="Loading">
+    <div role="status" className="flex min-h-screen" aria-busy="true" aria-label="Loading">
       <div className="hidden w-60 border-r bg-sidebar md:block" />
       <div className="flex-1 space-y-4 p-8">
         <Skeleton className="h-7 w-48" />

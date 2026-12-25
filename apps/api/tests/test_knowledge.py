@@ -428,7 +428,7 @@ async def test_embedding_settings_are_checked(owner):
     assert response.json()["error"]["code"] == "unsupported_setting"
     assert "no embeddings API" in response.json()["error"]["message"]
     kinds = (await owner.client.get("/providers/kinds")).json()
-    assert {k["kind"] for k in kinds if not k["embeddings"]} == {"anthropic"}
+    assert {k["kind"] for k in kinds if not k["embeddings"]} == {"anthropic", "groq", "openrouter"}
     body["embedding"]["provider_id"] = str(uuid4())
     response = await owner.client.post("/knowledge-bases", json=body)
     assert response.json()["error"]["code"] == "unknown_provider"

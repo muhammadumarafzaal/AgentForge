@@ -9,6 +9,7 @@ import httpx2
 import pytest
 
 from agentforge.gateway.anthropic import AnthropicProvider
+from agentforge.gateway.compatible import GroqProvider, OpenRouterProvider
 from agentforge.gateway.factory import check_base_url
 from agentforge.gateway.gemini import GeminiProvider
 from agentforge.gateway.ollama import OllamaProvider
@@ -305,6 +306,88 @@ def test_cost_uses_cached_rate_and_unknown_price_is_not_zero():
     assert estimate_cost(price, usage) == Decimal("4.1")
     assert estimate_cost(Price(Decimal(4), Decimal(20)), usage) == Decimal(6)
     assert estimate_cost(None, usage) is None
+
+
+async def test_openrouter_lists_text_models_with_their_prices():
+    def model(name, output="text", **pricing):
+        return {
+            "id": name,
+            "name": name.upper(),
+            "context_length": 1000,
+            "architecture": {"output_modalities": [output]},
+            "pricing": pricing,
+        }
+
+    models = [
+        model("free", prompt="0", completion="0"),
+        model("paid", prompt="0.0000004", completion="0.000002", input_cache_read="0.0000001"),
+        model("router", prompt="-1", completion="-1"),
+        model("tiered", prompt="0.1", completion="0.1", overrides=[{"min_prompt_tokens": 9}]),
+        model("draws", output="image", prompt="0", completion="0"),
+    ]
+    recorder = Recorder(json.dumps({"data": models}))
+    provider = OpenRouterProvider("k", recorder.transport)
+    found = {m.id: m for m in await provider.list_models()}
+    await provider.aclose()
+    assert list(found) == ["free", "paid", "router", "tiered"]
+    assert (found["free"].display_name, found["free"].context_window) == ("FREE", 1000)
+    assert found["free"].price == Price(Decimal(0), Decimal(0))
+    assert found["paid"].price == Price(Decimal("0.4"), Decimal(2), Decimal("0.1"))
+    assert found["router"].price is None and found["tiered"].price is None
+
+
+async def test_the_public_model_list_does_not_make_a_wrong_key_look_right():
+    recorder = Recorder(json.dumps({"error": {"message": "No auth"}}), 401)
+    provider = OpenRouterProvider("wrong", recorder.transport)
+    with pytest.raises(ProviderError) as caught:
+        await provider.list_models()
+    await provider.aclose()
+    assert caught.value.kind is ErrorKind.AUTH
+
+
+async def test_groq_lists_only_models_that_can_chat():
+    data = [
+        {"id": "openai/gpt-oss-120b", "active": True, "context_window": 131072},
+        {"id": "whisper-large-v3", "active": True},
+        {"id": "retired", "active": False},
+    ]
+    recorder = Recorder(json.dumps({"data": data}))
+    provider = GroqProvider("k", recorder.transport)
+    [model] = await provider.list_models()
+    await provider.aclose()
+    assert (model.id, model.context_window, model.price) == ("openai/gpt-oss-120b", 131072, None)
+
+
+@pytest.mark.parametrize("adapter", [OpenRouterProvider, GroqProvider])
+async def test_compatible_providers_stream_like_openai(adapter):
+    recorder = Recorder(
+        ": PROCESSING\n\n"
+        + sse(
+            {"choices": [{"delta": {"content": "Hi"}}]},
+            {"choices": [{"delta": {}, "finish_reason": "stop"}]},
+            {"choices": [], "usage": {"prompt_tokens": 3, "completion_tokens": 1}},
+            "[DONE]",
+        )
+    )
+    text, done = await collect(adapter("k", recorder.transport), request())
+    assert (text, done.usage) == ("Hi", Usage(3, 1))
+
+
+async def test_a_schema_is_also_described_where_it_may_not_be_enforced():
+    schema = {"type": "object", "properties": {"n": {"type": "integer"}}}
+    sent = {}
+    for adapter in (OpenRouterProvider, GroqProvider):
+        recorder = Recorder("{}", status=400)
+        with pytest.raises(ProviderError):
+            await collect(adapter("k", recorder.transport), request(output_schema=schema))
+        sent[adapter] = recorder.body
+        systems = [m for m in recorder.body["messages"] if m["role"] == "system"]
+        assert len(systems) == 1
+        assert json.dumps(schema) in systems[0]["content"]
+    assert "response_format" not in sent[GroqProvider]
+    assert "max_completion_tokens" in sent[GroqProvider]
+    assert "response_format" in sent[OpenRouterProvider]
+    assert "max_tokens" in sent[OpenRouterProvider]
 
 
 async def test_output_schema_reaches_each_provider_in_its_own_form():
