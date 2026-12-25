@@ -1,14 +1,16 @@
 import asyncio
 import json
 from datetime import UTC, datetime, timedelta
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import func, select
 
 from agentforge.core.db import session_scope
 from agentforge.execution import memory
+from agentforge.execution.config import AgentConfig
 from agentforge.execution.runner import RunExecutor
+from agentforge.execution.toolbox import ToolContext
 from agentforge.models import MemoryEntry
 from agentforge.worker import purge_memories
 from tests.conftest import create_agent, owner_connection
@@ -342,3 +344,20 @@ class TestLongTermMemory:
         provider = ScriptedProvider(says("Hi"))
         await RunExecutor(owner.org_id, UUID(run["id"]), provider).execute()
         assert len(provider.requests[0].tools) == (0 if deleted else 3)
+
+
+async def test_a_run_for_nobody_recalls_no_memory_at_all(owner):
+    """Personal memory needs a person. Without one, other namespaces must not take its place."""
+    shared, _ = await create_agent(owner, memory={"namespaces": ["project"]})
+    save = calls("save_memory", {"namespace": "project", "key": "door code", "value": "4711"})
+    run = await ask(owner, shared, ScriptedProvider(save, says("Saved")))
+    context = ToolContext(owner.org_id, UUID(shared["project_id"]), UUID(run["id"]), None)
+    config = AgentConfig.model_validate(
+        {
+            "model": {"primary": {"provider_id": uuid4(), "model": "m"}},
+            "memory": {"namespaces": ["user"]},
+        }
+    )
+    async with session_scope(org_id=owner.org_id) as session:
+        assert await memory.recall(session, context, config) == []
+        assert await memory.memory_tools(session, context, config) == []

@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Text, and_, cast, delete, func, or_, select, update
+from sqlalchemy import ColumnElement, Text, and_, cast, delete, false, func, or_, select, update
 from sqlalchemy.dialects.postgresql import TSQUERY, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -90,7 +90,8 @@ def live() -> ColumnElement[bool]:
 
 def _readable(context: "ToolContext", settings: MemorySettings) -> ColumnElement[bool]:
     scopes = [_scope(context, namespace) for namespace in settings.namespaces]
-    return and_(live(), or_(*(_matches(scope) for scope in scopes if scope is not None)))
+    # Without false() an empty list would mean no condition at all, and so every entry.
+    return and_(live(), or_(false(), *(_matches(scope) for scope in scopes if scope is not None)))
 
 
 def _format(entries: list[MemoryEntry]) -> str:
