@@ -2,7 +2,8 @@
 
 import time
 from dataclasses import asdict, dataclass, replace
-from uuid import UUID
+from datetime import UTC, datetime
+from uuid import UUID, uuid4
 
 from sqlalchemy import ColumnElement, Float, Text, case, cast, func, null, select, update
 from sqlalchemy.dialects.postgresql import TSQUERY
@@ -10,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 
 from agentforge.core.db import session_scope
+from agentforge.execution import spans
 from agentforge.execution.config import RetrievalSettings
 from agentforge.gateway.embeddings import build_embedder
 from agentforge.knowledge.embedding import Embedder, EmbedderFactory, load_target
@@ -21,6 +23,7 @@ from agentforge.models import (
     DocumentVisibility,
     KnowledgeBase,
     RetrievalLog,
+    SpanKind,
 )
 from agentforge.services.document_access import document_visible
 
@@ -84,7 +87,7 @@ async def retrieve(
     `numbers` keeps citation numbers stable over several searches of one run. Raises
     NoKnowledgeBase, or ProviderError when the question cannot be embedded.
     """
-    clock = time.perf_counter()
+    started_at, clock = datetime.now(UTC), time.perf_counter()
     async with session_scope(org_id=identity.org_id) as session:
         bases = list(
             await session.scalars(
@@ -100,54 +103,59 @@ async def retrieve(
         by_vector = settings.mode != "keyword"
         targets = [await load_target(session, base) for base in bases] if by_vector else []
 
-    vectors: dict[UUID, list[float]] = {}
-    for target in targets:
-        async with Embedder(
-            target, run_id=run_id, node_execution_id=node_execution_id, factory=embedder_factory
-        ) as embedder:
-            vectors[target.knowledge_base_id] = (await embedder.embed([query], "query"))[0]
+    log_id, parent_id = uuid4(), spans.current_parent()
+    with spans.covers(log_id, SpanKind.RETRIEVAL, "Search documents"):
+        vectors: dict[UUID, list[float]] = {}
+        for target in targets:
+            async with Embedder(
+                target, run_id=run_id, node_execution_id=node_execution_id, factory=embedder_factory
+            ) as embedder:
+                vectors[target.knowledge_base_id] = (await embedder.embed([query], "query"))[0]
 
-    numbers = {} if numbers is None else numbers
-    async with session_scope(org_id=identity.org_id) as session:
-        found = [
-            passage
-            for base in bases
-            for passage in await _search(
-                session, identity, base, query, vectors.get(base.id), settings
+        numbers = {} if numbers is None else numbers
+        async with session_scope(org_id=identity.org_id) as session:
+            found = [
+                passage
+                for base in bases
+                for passage in await _search(
+                    session, identity, base, query, vectors.get(base.id), settings
+                )
+            ]
+            # Ranks are comparable between knowledge bases, similarities of different models not.
+            found.sort(key=lambda p: p.score, reverse=True)
+            passages: list[Passage] = []
+            length = 0
+            for passage in found[: settings.top_k]:
+                length += len(passage.content)
+                if passages and max_characters is not None and length > max_characters:
+                    break
+                number = numbers.setdefault(passage.chunk_id, len(numbers) + 1)
+                passages.append(replace(passage, number=number))
+            restricted = any(passage.restricted for passage in passages)
+            session.add(
+                RetrievalLog(
+                    id=log_id,
+                    organization_id=identity.org_id,
+                    project_id=identity.project_id,
+                    run_id=run_id,
+                    node_execution_id=node_execution_id,
+                    parent_id=parent_id,
+                    started_at=started_at,
+                    user_id=identity.user_id,
+                    knowledge_base_ids=[base.id for base in bases],
+                    query=query,
+                    settings=settings.model_dump(mode="json"),
+                    results=[_citation(passage) for passage in passages],
+                    document_ids=sorted({passage.document_id for passage in passages}),
+                    used_restricted=restricted,
+                    latency_ms=round((time.perf_counter() - clock) * 1000),
+                )
             )
-        ]
-        # Ranks are comparable between knowledge bases, similarities of different models are not.
-        found.sort(key=lambda p: p.score, reverse=True)
-        passages: list[Passage] = []
-        length = 0
-        for passage in found[: settings.top_k]:
-            length += len(passage.content)
-            if passages and max_characters is not None and length > max_characters:
-                break
-            number = numbers.setdefault(passage.chunk_id, len(numbers) + 1)
-            passages.append(replace(passage, number=number))
-        restricted = any(passage.restricted for passage in passages)
-        session.add(
-            RetrievalLog(
-                organization_id=identity.org_id,
-                project_id=identity.project_id,
-                run_id=run_id,
-                node_execution_id=node_execution_id,
-                user_id=identity.user_id,
-                knowledge_base_ids=[base.id for base in bases],
-                query=query,
-                settings=settings.model_dump(mode="json"),
-                results=[_citation(passage) for passage in passages],
-                document_ids=sorted({passage.document_id for passage in passages}),
-                used_restricted=restricted,
-                latency_ms=round((time.perf_counter() - clock) * 1000),
-            )
-        )
-        if restricted and run_id is not None:
-            await session.execute(
-                update(AgentRun).where(AgentRun.id == run_id).values(is_private=True)
-            )
-        await session.commit()
+            if restricted and run_id is not None:
+                await session.execute(
+                    update(AgentRun).where(AgentRun.id == run_id).values(is_private=True)
+                )
+            await session.commit()
     return passages
 
 

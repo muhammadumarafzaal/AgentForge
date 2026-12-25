@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from agentforge.core.db import session_scope
 from agentforge.core.logging import redact
+from agentforge.execution import spans
 from agentforge.execution.config import AgentConfig, MemorySettings
 from agentforge.execution.tools import ToolError
 from agentforge.gateway.types import Message, ToolSpec
@@ -21,6 +22,7 @@ from agentforge.models import (
     MemoryNamespace,
     RetrievalLog,
     RunStatus,
+    SpanKind,
 )
 
 if TYPE_CHECKING:
@@ -39,29 +41,31 @@ async def load_history(
     """The latest finished turns of the conversation that fit in the budget, oldest first."""
     if thread_id is None or budget == 0:
         return []
-    rows = await session.execute(
-        select(AgentRun.input, AgentRun.output, AgentRun.is_private)
-        .where(
-            AgentRun.thread_id == thread_id,
-            AgentRun.id != run_id,
-            AgentRun.status == RunStatus.SUCCEEDED,
+    with spans.measure(SpanKind.MEMORY, "Load conversation") as span:
+        rows = await session.execute(
+            select(AgentRun.input, AgentRun.output, AgentRun.is_private)
+            .where(
+                AgentRun.thread_id == thread_id,
+                AgentRun.id != run_id,
+                AgentRun.status == RunStatus.SUCCEEDED,
+            )
+            .order_by(AgentRun.created_at.desc())
+            .limit(200)
         )
-        .order_by(AgentRun.created_at.desc())
-        .limit(200)
-    )
-    turns: list[Message] = []
-    private = False
-    for user_input, output, is_private in rows:
-        budget -= estimate_tokens(user_input) + estimate_tokens(output or "")
-        # A turn is kept whole or not at all, and nothing older follows a gap.
-        if budget < 0:
-            break
-        if output:
-            turns += [Message("assistant", output), Message("user", user_input)]
-            private = private or is_private
-    if private:
-        await _mark_private(session, run_id)
-        await session.commit()
+        turns: list[Message] = []
+        private = False
+        for user_input, output, is_private in rows:
+            budget -= estimate_tokens(user_input) + estimate_tokens(output or "")
+            # A turn is kept whole or not at all, and nothing older follows a gap.
+            if budget < 0:
+                break
+            if output:
+                turns += [Message("assistant", output), Message("user", user_input)]
+                private = private or is_private
+        if private:
+            await _mark_private(session, run_id)
+            await session.commit()
+        span.attributes["agentforge.memory.turns"] = len(turns) // 2
     return turns[::-1]
 
 
@@ -113,14 +117,16 @@ async def recall(
     settings = config.memory
     if not settings.namespaces or settings.recall_limit == 0:
         return []
-    entries = list(
-        await session.scalars(
-            select(MemoryEntry)
-            .where(_readable(context, settings))
-            .order_by(MemoryEntry.updated_at.desc(), MemoryEntry.id)
-            .limit(settings.recall_limit)
+    with spans.measure(SpanKind.MEMORY, "Recall memory") as span:
+        entries = list(
+            await session.scalars(
+                select(MemoryEntry)
+                .where(_readable(context, settings))
+                .order_by(MemoryEntry.updated_at.desc(), MemoryEntry.id)
+                .limit(settings.recall_limit)
+            )
         )
-    )
+        span.attributes["agentforge.memory.entries"] = len(entries)
     if not entries:
         return []
     if any(entry.namespace is MemoryNamespace.USER for entry in entries):

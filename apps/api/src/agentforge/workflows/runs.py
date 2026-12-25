@@ -14,7 +14,7 @@ from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from agentforge.execution import events
+from agentforge.execution import events, spans
 from agentforge.gateway.types import ProviderKind
 from agentforge.knowledge.embedding import embedding_usage
 from agentforge.models import (
@@ -85,6 +85,7 @@ async def claim(session: AsyncSession, run_id: UUID) -> Claimed | None:
         new_lease(),
         continued=run.started_at is not None,
     )
+    await spans.bind_trace(session, run)
     run.status = RunStatus.RUNNING
     run.started_at = run.started_at or datetime.now(UTC)
     run.lease_expires_at = claimed.lease

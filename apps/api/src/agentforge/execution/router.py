@@ -7,13 +7,14 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from agentforge.core.logging import redact
 from agentforge.core.security import decrypt_secret
+from agentforge.execution import spans
 from agentforge.execution.config import AgentConfig, ModelRef
 from agentforge.execution.output_schema import output_problem
 from agentforge.gateway.factory import build_provider
@@ -38,6 +39,7 @@ from agentforge.models import (
     ModelInvocation,
     ModelProviderConfig,
     ProviderCredential,
+    SpanKind,
 )
 from agentforge.services.usage import record_model_usage
 
@@ -64,6 +66,7 @@ class Attempt:
     cost: Decimal | None
     stop_reason: str | None = None
     error: ProviderError | None = None
+    id: UUID = field(default_factory=uuid4)
 
     @property
     def unpriced(self) -> bool:
@@ -84,6 +87,7 @@ async def record_attempt(
     """Store an attempt, made by an agent run or directly by a workflow node, and meter it."""
     candidate, usage, error = attempt.candidate, attempt.usage, attempt.error
     record = ModelInvocation(
+        id=attempt.id,
         organization_id=org_id,
         run_id=run_id,
         node_execution_id=node_execution_id,
@@ -242,6 +246,7 @@ class ModelRouter:
     async def _attempt(
         self, candidate: Candidate, number: int, messages: list[Message], tools: list[ToolSpec]
     ) -> Completed:
+        attempt_id = uuid4()
         started_at, clock = datetime.now(UTC), time.perf_counter()
         streamed = False
         schema = self._config.output_schema
@@ -255,20 +260,24 @@ class ModelRouter:
                     round((time.perf_counter() - clock) * 1000),
                     usage,
                     estimate_cost(candidate.price, usage),
+                    id=attempt_id,
                     **outcome,  # type: ignore[arg-type]
                 )
             )
 
         try:
             completed: Completed | None = None
-            async for event in self._client(candidate).stream(
-                self._request(candidate, messages, tools)
-            ):
-                if not isinstance(event, TextDelta):
-                    completed = event
-                elif schema is None:
-                    streamed = True
-                    await self._on_text(event.text)
+            model = candidate.ref.model
+            about = {"agentforge.provider": candidate.kind, "agentforge.attempt": number}
+            with spans.covers(attempt_id, SpanKind.MODEL, model, about, expected=(ProviderError,)):
+                async for event in self._client(candidate).stream(
+                    self._request(candidate, messages, tools)
+                ):
+                    if not isinstance(event, TextDelta):
+                        completed = event
+                    elif schema is None:
+                        streamed = True
+                        await self._on_text(event.text)
             if completed is None:
                 raise ProviderError(ErrorKind.BAD_OUTPUT, "The provider returned no response.")
             if (

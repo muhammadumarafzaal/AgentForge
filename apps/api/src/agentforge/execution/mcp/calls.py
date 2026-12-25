@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from agentforge.core.db import session_scope
 from agentforge.core.errors import RateLimited
 from agentforge.core.redis import enforce_rate_limit, get_redis
+from agentforge.execution import spans
 from agentforge.execution.mcp.session import ServerFailure, SessionPool, Target
 from agentforge.execution.tools import ToolError, validate_arguments
 from agentforge.gateway.types import ToolSpec
@@ -30,6 +31,7 @@ from agentforge.models import (
     McpServer,
     McpTool,
     McpToolPermission,
+    SpanKind,
 )
 
 _MAX_OUTPUT = 16_000
@@ -153,7 +155,15 @@ async def _call(
     await _check_available(server)
     target = Target.of(server)
     try:
-        result = await (await sessions.get(target)).call(tool.name, arguments)
+        request = {
+            "mcp.method.name": "tools/call",
+            "gen_ai.tool.name": tool.name,
+            "agentforge.mcp.server": server.name,
+        }
+        with spans.measure(SpanKind.MCP, f"tools/call {tool.name}", request) as span:
+            result = await (await sessions.get(target)).call(tool.name, arguments)
+            if result.is_error:
+                span.error_code = "tool_failed"
     except ServerFailure as exc:
         await sessions.discard(server.id)
         await _record_failure(server, str(exc))
