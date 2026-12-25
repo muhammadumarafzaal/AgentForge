@@ -20,7 +20,22 @@ NOW = timedelta(0)
 
 
 @pytest.fixture(autouse=True)
-async def lose_queue(monkeypatch):
+async def _nothing_left_over(_connections):
+    """Other tests leave runs that nobody finished, which would be found here."""
+    connection = await owner_connection()
+    for table in ("agent_runs", "workflow_runs", "experiments"):
+        await connection.execute(
+            f"UPDATE {table} SET status = 'cancelled' "  # noqa: S608
+            "WHERE status IN ('queued', 'running', 'waiting_approval')"
+        )
+    await connection.execute(
+        "UPDATE documents SET status = 'failed' WHERE status IN ('pending', 'processing')"
+    )
+    await connection.close()
+
+
+@pytest.fixture(autouse=True)
+async def lose_queue(monkeypatch, _nothing_left_over):
     async def no_expiry(*_args) -> None:
         return None
 
