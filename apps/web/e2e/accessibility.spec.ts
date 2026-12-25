@@ -128,6 +128,8 @@ async function prepare(page: Page): Promise<string[]> {
     "/deployments",
     `/deployments/${deployment.id}`,
     "/approvals",
+    "/observability",
+    `/observability/traces/${run.trace_id}`,
     "/usage",
     "/settings",
   ];
