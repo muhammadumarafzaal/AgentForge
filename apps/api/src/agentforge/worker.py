@@ -7,7 +7,7 @@ from typing import Any
 from uuid import UUID
 
 import structlog
-from arq import Retry, func
+from arq import Retry, cron, func
 from arq.connections import RedisSettings
 from sqlalchemy import select
 
@@ -20,6 +20,8 @@ from agentforge.execution.mcp.jobs import check_mcp_server, try_mcp_tool
 from agentforge.execution.runner import RunExecutor
 from agentforge.models import User
 from agentforge.services.email import deliver, enqueue_email
+from agentforge.services.webhooks import deliver as attempt_delivery
+from agentforge.services.webhooks import enqueue_due
 
 log = structlog.get_logger()
 
@@ -56,6 +58,14 @@ async def send_password_reset(_ctx: dict[str, Any], email: str) -> None:
     )
 
 
+async def deliver_webhook(_ctx: dict[str, Any], org_id: str, delivery_id: str) -> None:
+    await attempt_delivery(UUID(org_id), UUID(delivery_id))
+
+
+async def send_due_webhooks(_ctx: dict[str, Any]) -> None:
+    await enqueue_due()
+
+
 async def startup(_ctx: dict[str, Any]) -> None:
     configure_logging(json=get_settings().environment == "production")
 
@@ -72,7 +82,10 @@ class WorkerSettings:
         send_password_reset,
         check_mcp_server,
         try_mcp_tool,
+        deliver_webhook,
     ]
+    # arq declares the context as a keyword argument, which it never uses as one.
+    cron_jobs = [cron(send_due_webhooks, second={0, 30})]  # type: ignore[arg-type]
     on_startup = startup
     on_shutdown = shutdown
     redis_settings = RedisSettings.from_dsn(get_settings().redis_url)

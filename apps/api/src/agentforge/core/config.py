@@ -48,6 +48,9 @@ class Settings(BaseSettings):
     # JSON object from an id to the program that the worker starts for it.
     mcp_stdio_servers: dict[str, McpStdioServer] = {}
 
+    # Comma-separated host:port values that webhooks may use over HTTP or a private network.
+    webhook_allowed_hosts: str = ""
+
     web_origin: str = "http://localhost:3000"
 
     # Email is off, and features that need it are hidden, until smtp_host is set.

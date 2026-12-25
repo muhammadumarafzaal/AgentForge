@@ -18,6 +18,7 @@ from agentforge.api.routes import (
     providers,
     runs,
     usage,
+    webhooks,
     workspaces,
 )
 from agentforge.core.config import get_settings
@@ -64,6 +65,7 @@ def create_app() -> FastAPI:
         deployments,
         invoke,
         api_keys,
+        webhooks,
         usage,
     ):
         api.include_router(module.router)

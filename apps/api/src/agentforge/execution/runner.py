@@ -36,6 +36,7 @@ from agentforge.models import (
     ToolExecution,
 )
 from agentforge.services.usage import record_model_usage
+from agentforge.services.webhooks import add_run_event, send_soon
 
 log = structlog.get_logger()
 
@@ -303,7 +304,7 @@ class RunExecutor:
     ) -> None:
         code, message = error or (None, None)
         async with session_scope(org_id=self.org_id) as session:
-            await session.execute(
+            run = await session.scalar(
                 update(AgentRun)
                 .where(AgentRun.id == self.run_id, AgentRun.status == RunStatus.RUNNING)
                 .values(
@@ -318,9 +319,12 @@ class RunExecutor:
                     cost_usd=self._cost,
                     finished_at=datetime.now(UTC),
                 )
+                .returning(AgentRun)
             )
+            deliveries = await add_run_event(session, run) if run else []
             await session.commit()
         await events.publish(
             self.run_id, f"run.{status}", output=output, error_code=code, error_message=message
         )
+        await send_soon(self.org_id, deliveries)
         log.info("run_finished", run_id=str(self.run_id), status=status, error_code=code)
