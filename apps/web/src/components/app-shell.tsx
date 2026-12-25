@@ -109,11 +109,12 @@ function OrganizationMenu() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        render={
-          <Button variant="ghost" className="w-full justify-between px-2" aria-label="Organization" />
-        }
+        render={<Button variant="ghost" className="w-full justify-between px-2" />}
       >
-        <span className="truncate">{organization.organization_name}</span>
+        <span className="truncate">
+          <span className="sr-only">Organization: </span>
+          {organization.organization_name}
+        </span>
         <ChevronsUpDown className="text-muted-foreground" aria-hidden />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-56">
@@ -143,9 +144,7 @@ function UserMenu() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        render={
-          <Button variant="ghost" className="h-11 w-full justify-start px-2" aria-label="Account" />
-        }
+        render={<Button variant="ghost" className="h-11 w-full justify-start px-2" />}
       >
         <span
           aria-hidden
@@ -154,7 +153,10 @@ function UserMenu() {
           {user.name.slice(0, 1).toUpperCase()}
         </span>
         <span className="min-w-0 text-left">
-          <span className="block truncate text-sm">{user.name}</span>
+          <span className="block truncate text-sm">
+            <span className="sr-only">Account: </span>
+            {user.name}
+          </span>
           <span className="block text-xs text-muted-foreground capitalize">
             {organization.role}
           </span>

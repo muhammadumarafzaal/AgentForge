@@ -29,10 +29,10 @@ async function prepare(page: Page): Promise<string[]> {
   const { id: provider_id } = await post("/providers", { name: "Mock", kind: "mock" });
   const model = { primary: { provider_id, model: "mock-1" } };
 
-  const agent = await post("/agents", {
-    project_id,
-    name: "Support agent",
-    config: { system_prompt: "Answer briefly.", model, tools: ["calculator"] },
+  const config = { system_prompt: "Answer briefly.", model, tools: ["calculator"] };
+  const agent = await post("/agents", { project_id, name: "Support agent", config });
+  const second = await post(`/agents/${agent.id}/versions`, {
+    config: { ...config, system_prompt: "Answer in detail." },
   });
   const run = await post("/agent-runs", {
     agent_id: agent.id,
@@ -97,13 +97,14 @@ async function prepare(page: Page): Promise<string[]> {
   const experiment = await post("/experiments", {
     name: "First try",
     dataset_version_id: examples.id,
-    agent_version_ids: [agent.latest_version_id],
+    agent_version_ids: [agent.latest_version_id, second.id],
     evaluator_version_ids: [evaluator.latest_version.id],
   });
   await ended(`/agent-runs/${run.id}`);
   await ended(`/workflow-runs/${workflowRun.id}`);
   await ended(`/documents/${document.id}`);
   await ended(`/experiments/${experiment.id}`);
+  const [baseline, candidate] = experiment.variants;
 
   return [
     "/",
@@ -125,6 +126,7 @@ async function prepare(page: Page): Promise<string[]> {
     `/evaluation/datasets/${dataset.id}`,
     `/evaluation/experiments/${experiment.id}`,
     "/evaluation/compare",
+    `/evaluation/compare?baseline=${baseline.id}&candidate=${candidate.id}`,
     "/deployments",
     `/deployments/${deployment.id}`,
     "/approvals",
@@ -133,43 +135,47 @@ async function prepare(page: Page): Promise<string[]> {
   ];
 }
 
-/** Opens every tab of a page and returns the violations found on the way. */
-async function check(page: Page, path: string): Promise<string[]> {
+/** The places where each problem was found. The menu is on every page, and one line is enough. */
+type Problems = Map<string, string[]>;
+
+async function scan(page: Page, place: string, problems: Problems) {
+  const { violations } = await new AxeBuilder({ page }).withTags(TAGS).analyze();
+  for (const { id, nodes } of violations)
+    for (const { html, any, all, none } of nodes) {
+      const reason = [...any, ...all, ...none].map(({ message }) => message).join(" ");
+      const problem = `${id}: ${reason}\n    ${html.replace(/ id="[^"]*"/g, "").slice(0, 200)}`;
+      problems.set(problem, [...(problems.get(problem) ?? []), place]);
+    }
+}
+
+/** Looks at a page and at each of its tabs. */
+async function check(page: Page, path: string, problems: Problems) {
   await page.goto(path);
   const heading = page.locator("main h1").first();
   if (!(await heading.waitFor({ timeout: 10_000 }).then(() => true, () => false)))
-    return [`${path}: no heading, only "${await page.locator("body").innerText()}"`];
+    return problems.set(`no heading: ${await page.locator("main").innerText()}`, [path]);
   await expect(page.locator('[data-slot="skeleton"]')).toHaveCount(0);
-  const found: string[] = [];
-  const scan = async (place: string) => {
-    const { violations } = await new AxeBuilder({ page }).withTags(TAGS).analyze();
-    for (const { id, help, nodes } of violations) {
-      const where = nodes.map(({ target, any }) => `${target} ${any[0]?.message ?? ""}`);
-      found.push(`${place}: ${id}, ${help}\n    ${where.slice(0, 5).join("\n    ")}`);
-    }
-  };
-  await scan(path);
+  await scan(page, path, problems);
   const tabs = page.locator('main [role="tablist"]').first().getByRole("tab");
   for (let index = 1; index < (await tabs.count()); index += 1) {
     await tabs.nth(index).click();
     await expect(page.locator('[data-slot="skeleton"]')).toHaveCount(0);
-    await scan(`${path} (${await tabs.nth(index).innerText()})`);
+    await scan(page, `${path} (${await tabs.nth(index).innerText()})`, problems);
   }
-  return found;
 }
 
 for (const theme of ["dark", "light"]) {
   test(`no page has an accessibility problem in the ${theme} theme`, async ({ page }) => {
     test.setTimeout(300_000);
     await page.addInitScript((value) => localStorage.setItem("theme", value), theme);
-    const problems: string[] = [];
-    for (const path of ["/login", "/register"]) {
+    const problems: Problems = new Map();
+    for (const path of ["/login", "/register", "/forgot"]) {
       await page.goto(path);
-      await expect(page.getByRole("button").first()).toBeVisible();
-      const { violations } = await new AxeBuilder({ page }).withTags(TAGS).analyze();
-      problems.push(...violations.map(({ id, help }) => `${path}: ${id}, ${help}`));
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await scan(page, path, problems);
     }
-    for (const path of await prepare(page)) problems.push(...(await check(page, path)));
-    expect(problems.join("\n")).toBe("");
+    for (const path of await prepare(page)) await check(page, path, problems);
+    const report = [...problems].map(([problem, places]) => `${problem}\n    ${places.join(", ")}`);
+    expect(report.join("\n\n")).toBe("");
   });
 }
