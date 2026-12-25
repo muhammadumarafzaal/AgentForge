@@ -45,6 +45,7 @@ export const FILTERS = [
   "min_duration_ms",
   "min_cost_usd",
   "mock",
+  "experiment_id",
 ] as const;
 export type FilterName = (typeof FILTERS)[number];
 

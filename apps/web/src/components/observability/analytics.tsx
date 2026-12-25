@@ -208,11 +208,13 @@ export function Analytics() {
           />
           <p className="text-sm text-muted-foreground">
             Days begin and end in your time zone. Durations leave out the time a run waited for an
-            approval. Limits and the use of this month are under{" "}
+            approval. Runs of experiments and calls outside of runs, such as indexing a document, are
+            not included, because they say nothing about how your agents do in daily use. They cost
+            money all the same, so they count under{" "}
             <Link href="/usage" className="underline underline-offset-4 hover:text-foreground">
               Usage and Billing
             </Link>
-            .
+            , and its totals can be higher.
           </p>
         </div>
       )}

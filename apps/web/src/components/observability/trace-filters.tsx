@@ -34,8 +34,8 @@ export const MODES = [
   { value: "true", label: "Mock model only" },
 ];
 
-/** Filters that are always in view. The others are behind a button. */
-const BASIC: FilterName[] = ["text", "status"];
+/** Filters that are always in view, or that the list explains. The others are behind a button. */
+const BASIC: FilterName[] = ["text", "status", "experiment_id"];
 
 /** An empty value would show the placeholder instead of the option. */
 const ANY = "any";

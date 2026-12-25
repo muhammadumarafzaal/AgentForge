@@ -107,6 +107,17 @@ export function TraceList() {
   return (
     <>
       <TraceFilters params={params} change={change} />
+      {params.get("experiment_id") && (
+        <p className="mb-4 text-sm text-muted-foreground">
+          These are the runs of one experiment.{" "}
+          <Link
+            href={`/evaluation/experiments/${params.get("experiment_id")}`}
+            className="underline underline-offset-4 hover:text-foreground"
+          >
+            Open the experiment
+          </Link>
+        </p>
+      )}
       {traces.error ? (
         <ErrorState error={traces.error} onRetry={() => void traces.refetch()} />
       ) : !traces.data ? (
@@ -118,7 +129,7 @@ export function TraceList() {
         >
           {filtered
             ? "Text is searched only in what you may read. A longer period may find more."
-            : "Every run of an agent or a workflow leaves a trace here."}
+            : "Every run of an agent or a workflow leaves a trace here. Traces of experiments open from their results."}
         </EmptyState>
       ) : (
         <div aria-busy={traces.isPlaceholderData}>

@@ -37,6 +37,10 @@ function span(id: string, depth: number, kind: SpanKind, from: number, to: numbe
 }
 
 describe("trace filters", () => {
+  it("pass on the experiment", () => {
+    expect(query("experiment_id=e1")).toMatchObject({ experiment_id: "e1" });
+  });
+
   const query = (address: string) => Object.fromEntries(traceQuery(new URLSearchParams(address), NOW));
 
   it("looks at the last seven days by default", () => {

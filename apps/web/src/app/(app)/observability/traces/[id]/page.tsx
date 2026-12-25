@@ -1,17 +1,21 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { Suspense, useRef, type ReactNode } from "react";
 
 import { CopyButton } from "@/components/copy-field";
+import { AddToDataset } from "@/components/evaluation/add-to-dataset";
 import { SpanDetail } from "@/components/observability/span-detail";
 import { Waterfall } from "@/components/observability/waterfall";
 import { MockBadge, StatusLabel } from "@/components/run-status";
 import { ErrorState, ListSkeleton, PageHeader } from "@/components/states";
 import { buttonVariants } from "@/components/ui/button";
+import { api, type Run } from "@/lib/api";
 import { formatCost, formatDate, formatDuration, formatNumber } from "@/lib/format";
 import { useTrace, type Trace } from "@/lib/observability";
+import { useSession } from "@/lib/session";
 import { cn } from "cn";
 
 const link = "underline underline-offset-4 hover:text-foreground";
@@ -34,10 +38,20 @@ function Notices({ trace }: { trace: Trace }) {
   ));
 }
 
+/** The dialog needs the answer and the tool calls, which are not part of a trace. */
+function AddRunToDataset({ runId }: { runId: string }) {
+  const run = useQuery({
+    queryKey: ["runs", runId],
+    queryFn: () => api.get<Run>(`/agent-runs/${runId}`),
+  });
+  return run.data ? <AddToDataset run={run.data} /> : null;
+}
+
 function TraceView({ trace, now }: { trace: Trace; now: number }) {
   const requested = useSearchParams().get("span");
   const detail = useRef<HTMLDivElement>(null);
   const selected = trace.spans.find(({ id }) => id === requested) ?? trace.spans[0];
+  const { can } = useSession();
   const agent = trace.kind === "agent";
   const owner = `/${agent ? "agents" : "workflows"}/${trace.resource_id}`;
   const facts: [string, ReactNode][] = [
@@ -79,19 +93,29 @@ function TraceView({ trace, now }: { trace: Trace; now: number }) {
           <span className="flex flex-wrap items-center gap-2">
             <span className="font-mono text-xs break-all">Trace {trace.trace_id}</span>
             <CopyButton value={trace.trace_id} label="Copy trace id" />
+            {trace.experiment_id && (
+              <Link href={`/evaluation/experiments/${trace.experiment_id}`} className={link}>
+                Part of an experiment
+              </Link>
+            )}
           </span>
         }
         actions={
-          <>
+          <span className="flex flex-wrap gap-2">
+            {agent && trace.finished_at && can("evaluations:write") && (
+              <AddRunToDataset runId={trace.run_id} />
+            )}
             <Link
               href={`/observability?range=30d&${
-                agent
+                trace.experiment_id
+                  ? `experiment_id=${trace.experiment_id}`
+                  : agent
                   ? `agent_id=${trace.resource_id}&agent_version_id=${trace.version_id}`
                   : `workflow_id=${trace.resource_id}&workflow_version_id=${trace.version_id}`
               }`}
               className={cn(buttonVariants({ variant: "outline" }))}
             >
-              Traces of this version
+              {trace.experiment_id ? "Traces of this experiment" : "Traces of this version"}
             </Link>
             <Link
               href={agent ? `/runs/${trace.run_id}` : `/workflows/runs/${trace.run_id}`}
@@ -99,7 +123,7 @@ function TraceView({ trace, now }: { trace: Trace; now: number }) {
             >
               Open run
             </Link>
-          </>
+          </span>
         }
       />
       <div className="space-y-6">
