@@ -122,11 +122,11 @@ async def _connections(database: None) -> AsyncIterator[None]:
 
 
 @pytest.fixture(autouse=True)
-async def _reset_rate_limits(_connections: None) -> None:
+async def _clean_redis(_connections: None) -> None:
+    """Forget rate limits and queued jobs, which may be due only in days."""
     redis = get_redis()
     keys = [key async for key in redis.scan_iter("ratelimit:*")]
-    if keys:
-        await redis.delete(*keys)
+    await redis.delete("arq:queue", *keys)
 
 
 @pytest.fixture(scope="session")

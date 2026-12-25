@@ -373,6 +373,10 @@ class ToolExecutionOut(Output):
 class RunOut(RunSummaryOut):
     input: str
     output: str | None
+    # Set while the run waits for a person.
+    pending_approval_id: UUID | None = None
+    # The workflow run that started this run.
+    workflow_run_id: UUID | None = None
     model_invocations: list[InvocationOut] = []
     tool_executions: list[ToolExecutionOut] = []
 

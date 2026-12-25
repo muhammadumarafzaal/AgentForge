@@ -4,9 +4,11 @@ from enum import StrEnum
 from uuid import UUID
 
 from sqlalchemy import (
+    CheckConstraint,
     ForeignKey,
     ForeignKeyConstraint,
     Index,
+    LargeBinary,
     Numeric,
     String,
     Text,
@@ -29,6 +31,7 @@ class HealthStatus(StrEnum):
 class RunStatus(StrEnum):
     QUEUED = "queued"
     RUNNING = "running"
+    WAITING_APPROVAL = "waiting_approval"
     SUCCEEDED = "succeeded"
     FAILED = "failed"
     CANCELLED = "cancelled"
@@ -140,6 +143,7 @@ class AgentRun(TenantMixin, IdMixin, Base):
         _tenant_fk("project_id", "projects"),
         _tenant_fk("agent_id", "agents"),
         _tenant_fk("agent_version_id", "agent_versions"),
+        _tenant_fk("node_execution_id", "node_executions"),
         Index("ix_agent_runs_org_created", "organization_id", "created_at"),
         Index("ix_agent_runs_agent_created", "agent_id", "created_at"),
     )
@@ -161,6 +165,10 @@ class AgentRun(TenantMixin, IdMixin, Base):
     # NULL when any call used a model without a known price.
     cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(14, 8))
     idempotency_key: Mapped[str | None] = mapped_column(String(100))
+    # Set when a workflow node started the run.
+    node_execution_id: Mapped[UUID | None] = mapped_column(index=True)
+    # The encrypted conversation of a run that waits for an approval.
+    paused_state: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
     created_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     started_at: Mapped[datetime | None]
     finished_at: Mapped[datetime | None]
@@ -168,9 +176,15 @@ class AgentRun(TenantMixin, IdMixin, Base):
 
 class ModelInvocation(TenantMixin, IdMixin, Base):
     __tablename__ = "model_invocations"
-    __table_args__ = (_tenant_fk("run_id", "agent_runs"),)
+    __table_args__ = (
+        _tenant_fk("run_id", "agent_runs"),
+        _tenant_fk("node_execution_id", "node_executions"),
+        CheckConstraint("num_nonnulls(run_id, node_execution_id) = 1", name="one_caller"),
+    )
 
-    run_id: Mapped[UUID] = mapped_column(index=True)
+    # An agent run, or a workflow node that calls a model directly.
+    run_id: Mapped[UUID | None] = mapped_column(index=True)
+    node_execution_id: Mapped[UUID | None] = mapped_column(index=True)
     # Kept without a foreign key so history survives removal of a provider.
     provider_id: Mapped[UUID]
     provider_kind: Mapped[ProviderKind] = mapped_column(str_enum(ProviderKind, "provider_kind"))

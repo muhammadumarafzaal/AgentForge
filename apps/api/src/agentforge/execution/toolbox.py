@@ -34,6 +34,8 @@ class BoundTool:
     spec: ToolSpec
     run: Callable[[dict[str, Any]], Awaitable[str]]
     requires_approval: bool = False
+    # A read-only tool may run again after a crash. Anything else could take effect twice.
+    read_only: bool = False
 
     async def __call__(self, arguments: dict[str, Any] | None) -> str:
         return await self.run(validate_arguments(self.spec, arguments))
@@ -42,17 +44,17 @@ class BoundTool:
 ToolSource = Callable[[AsyncSession, ToolContext, AgentConfig], Awaitable[list[BoundTool]]]
 
 
-def _bind(tool: BuiltinTool) -> BoundTool:
+def bind_builtin(tool: BuiltinTool) -> BoundTool:
     async def run(arguments: dict[str, Any]) -> str:
         return tool.run(arguments)
 
-    return BoundTool(tool.spec, run)
+    return BoundTool(tool.spec, run, read_only=True)
 
 
 async def builtin_tools(
     _session: AsyncSession, _context: ToolContext, config: AgentConfig
 ) -> list[BoundTool]:
-    return [_bind(BUILTIN_TOOLS[name]) for name in config.tools]
+    return [bind_builtin(BUILTIN_TOOLS[name]) for name in config.tools]
 
 
 async def mcp_tools(

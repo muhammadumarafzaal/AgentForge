@@ -19,7 +19,9 @@ from agentforge.core.security import create_reset_token, decrypt_secret
 from agentforge.execution.mcp.jobs import check_mcp_server, try_mcp_tool
 from agentforge.execution.runner import RunExecutor
 from agentforge.models import User
+from agentforge.services.approvals import expire, notify_workflow
 from agentforge.services.email import deliver, enqueue_email
+from agentforge.workflows.executor import WorkflowExecutor
 
 log = structlog.get_logger()
 
@@ -56,6 +58,24 @@ async def send_password_reset(_ctx: dict[str, Any], email: str) -> None:
     )
 
 
+async def resume_agent(_ctx: dict[str, Any], org_id: str, run_id: str, approval_id: str) -> None:
+    """Continue an agent run after a decision, and then the workflow it belongs to."""
+    structlog.contextvars.clear_contextvars()
+    structlog.contextvars.bind_contextvars(run_id=run_id)
+    await RunExecutor(UUID(org_id), UUID(run_id), approval_id=UUID(approval_id)).execute()
+    await notify_workflow(UUID(org_id), UUID(run_id))
+
+
+async def run_workflow(_ctx: dict[str, Any], org_id: str, run_id: str) -> None:
+    structlog.contextvars.clear_contextvars()
+    structlog.contextvars.bind_contextvars(run_id=run_id)
+    await WorkflowExecutor(UUID(org_id), UUID(run_id)).execute()
+
+
+async def expire_approval(_ctx: dict[str, Any], org_id: str, approval_id: str) -> None:
+    await expire(UUID(org_id), UUID(approval_id))
+
+
 async def startup(_ctx: dict[str, Any]) -> None:
     configure_logging(json=get_settings().environment == "production")
 
@@ -68,6 +88,9 @@ async def shutdown(_ctx: dict[str, Any]) -> None:
 class WorkerSettings:
     functions = [
         run_agent,
+        resume_agent,
+        run_workflow,
+        expire_approval,
         func(send_email, max_tries=5),
         send_password_reset,
         check_mcp_server,

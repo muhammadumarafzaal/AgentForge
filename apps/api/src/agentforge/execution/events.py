@@ -12,6 +12,9 @@ TERMINAL_EVENTS = {"run.succeeded", "run.failed", "run.cancelled"}
 _TTL_SECONDS = 3600
 # Slightly above the longest run, so an abandoned stream cannot live forever.
 _ACTIVE_TTL_SECONDS = 7200
+# An approval can take up to a week.
+_WAITING_TTL_SECONDS = 8 * 24 * 3600
+APPROVAL_REQUESTED = "approval.requested"
 
 
 @dataclass(frozen=True)
@@ -30,7 +33,11 @@ def _cancel_key(run_id: UUID) -> str:
 
 
 async def publish(run_id: UUID, event_type: str, **data: Any) -> None:
-    ttl = _TTL_SECONDS if event_type in TERMINAL_EVENTS else _ACTIVE_TTL_SECONDS
+    if event_type in TERMINAL_EVENTS:
+        ttl = _TTL_SECONDS
+    else:
+        waiting = event_type == APPROVAL_REQUESTED
+        ttl = _WAITING_TTL_SECONDS if waiting else _ACTIVE_TTL_SECONDS
     async with get_redis().pipeline(transaction=True) as pipe:
         pipe.xadd(_stream(run_id), {"type": event_type, "data": json.dumps(data, default=str)})
         pipe.expire(_stream(run_id), ttl)
@@ -58,6 +65,11 @@ async def follow(run_id: UUID, after: str = "0") -> AsyncIterator[RunEvent | Non
             yield event
             if event.type in TERMINAL_EVENTS:
                 return
+
+
+async def reset(run_id: UUID) -> None:
+    """Forget the events of a run that failed and is about to continue."""
+    await get_redis().delete(_stream(run_id), _cancel_key(run_id))
 
 
 async def request_cancel(run_id: UUID) -> None:

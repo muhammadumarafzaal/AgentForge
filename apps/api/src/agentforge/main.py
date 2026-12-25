@@ -7,6 +7,7 @@ from sqlalchemy import text
 from agentforge.api.middleware import RequestContextMiddleware
 from agentforge.api.routes import (
     agents,
+    approvals,
     auth,
     mcp,
     organizations,
@@ -14,6 +15,8 @@ from agentforge.api.routes import (
     projects,
     providers,
     runs,
+    workflow_runs,
+    workflows,
     workspaces,
 )
 from agentforge.core.config import get_settings
@@ -58,6 +61,8 @@ def create_app() -> FastAPI:
         overview,
         mcp,
     ):
+        api.include_router(module.router)
+    for module in (workflows, workflow_runs, approvals):
         api.include_router(module.router)
     app.include_router(api)
 

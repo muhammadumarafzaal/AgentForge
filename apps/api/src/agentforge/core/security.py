@@ -116,6 +116,18 @@ def _fernet() -> MultiFernet:
     return MultiFernet([Fernet(key) for key in keys])
 
 
+def seal(data: bytes) -> bytes:
+    """Encrypt and authenticate data that only this application may write or read."""
+    return _fernet().encrypt(data)
+
+
+def unseal(data: bytes) -> bytes:
+    try:
+        return _fernet().decrypt(data)
+    except InvalidToken:
+        raise RuntimeError("Stored data was changed or uses another encryption key") from None
+
+
 def encrypt_secret(value: str) -> bytes:
     return _fernet().encrypt(value.encode())
 

@@ -5,7 +5,7 @@ from uuid import UUID, uuid4
 
 import structlog
 from fastapi import APIRouter, Depends, Header
-from sqlalchemy import Row, Select, func, select, update
+from sqlalchemy import Row, Select, func, select
 from sqlalchemy.exc import IntegrityError
 from sse_starlette import EventSourceResponse, ServerSentEvent
 
@@ -31,17 +31,26 @@ from agentforge.models import (
     AgentRun,
     AgentVersion,
     ModelInvocation,
+    NodeExecution,
     Project,
     RunStatus,
     ToolExecution,
+    WorkflowRun,
 )
 from agentforge.services.access import visible_projects
+from agentforge.services.approvals import (
+    cancel_idle_agent_run,
+    latest_approval,
+    notify_workflow,
+)
 
 log = structlog.get_logger()
 router = APIRouter(prefix="/agent-runs", tags=["agent runs"])
 
 ReadCtx = Annotated[OrgContext, Depends(require(Permission.READ))]
 RunCtx = Annotated[OrgContext, Depends(require(Permission.AGENTS_RUN))]
+
+LastEventId = Annotated[str, Header(pattern=r"^\d{1,20}(-\d{1,20})?$")]
 
 _PREVIEW = 200
 
@@ -95,10 +104,17 @@ async def _detail(ctx: OrgContext, run_id: UUID) -> RunOut:
         .where(ToolExecution.run_id == run_id)
         .order_by(ToolExecution.started_at)
     )
+    approval = await latest_approval(ctx.session, run_id)
+    waiting = row[0].status is RunStatus.WAITING_APPROVAL
+    workflow_run_id = await ctx.session.scalar(
+        select(NodeExecution.run_id).where(NodeExecution.id == row[0].node_execution_id)
+    )
     return RunOut(
         **summary(row).model_dump(),
         input=row[0].input,
         output=row[0].output,
+        pending_approval_id=approval.id if approval and waiting else None,
+        workflow_run_id=workflow_run_id,
         model_invocations=[InvocationOut.model_validate(i) for i in invocations],
         tool_executions=[ToolExecutionOut.model_validate(t) for t in tools],
     )
@@ -216,24 +232,22 @@ async def cancel_run(run_id: UUID, ctx: RunCtx) -> RunOut:
     run = await _detail(ctx, run_id)
     if run.status in TERMINAL_STATUSES:
         raise Conflict("This run has already finished.", code="already_finished")
-    cancelled = await ctx.session.scalar(
-        update(AgentRun)
-        .where(AgentRun.id == run_id, AgentRun.status == RunStatus.QUEUED)
-        .values(status=RunStatus.CANCELLED, finished_at=func.now())
-        .returning(AgentRun.id)
-    )
+    # Requested first, so a worker that is just pausing the run cannot miss it.
+    await events.request_cancel(run_id)
+    cancelled = await cancel_idle_agent_run(ctx.session, run_id)
     await ctx.session.commit()
     if cancelled:
         await events.publish(run_id, "run.cancelled")
-    else:
-        await events.request_cancel(run_id)
+        await notify_workflow(ctx.org_id, run_id)
     return await _detail(ctx, run_id)
 
 
-async def _final_event(org_id: UUID, run_id: UUID) -> ServerSentEvent | None:
+async def _final_event(
+    model: type[AgentRun] | type[WorkflowRun], org_id: UUID, run_id: UUID
+) -> ServerSentEvent | None:
     """Build the closing event from the database, for streams that have already expired."""
     async with session_scope(org_id=org_id) as session:
-        run = await session.get(AgentRun, run_id)
+        run: AgentRun | WorkflowRun | None = await session.get(model, run_id)
     if run is None or run.status not in TERMINAL_STATUSES:
         return None
     data = {
@@ -244,15 +258,17 @@ async def _final_event(org_id: UUID, run_id: UUID) -> ServerSentEvent | None:
     return ServerSentEvent(json.dumps(data), event=f"run.{run.status}")
 
 
-async def _event_stream(org_id: UUID, run_id: UUID, after: str) -> AsyncIterator[Any]:
-    finished = await _final_event(org_id, run_id)
+async def _event_stream(
+    model: type[AgentRun] | type[WorkflowRun], org_id: UUID, run_id: UUID, after: str
+) -> AsyncIterator[Any]:
+    finished = await _final_event(model, org_id, run_id)
     if finished is not None and not await events.read(run_id, after, block_ms=1):
         yield finished
         return
     async for event in events.follow(run_id, after):
         if event is not None:
             yield ServerSentEvent(json.dumps(event.data), event=event.type, id=event.id)
-        elif final := await _final_event(org_id, run_id):
+        elif final := await _final_event(model, org_id, run_id):
             yield final
             return
 
@@ -261,13 +277,22 @@ async def _event_stream(org_id: UUID, run_id: UUID, after: str) -> AsyncIterator
 async def stream_run(
     run_id: UUID,
     ctx: ReadCtx,
-    last_event_id: Annotated[str, Header(pattern=r"^\d{1,20}(-\d{1,20})?$")] = "0",
+    last_event_id: LastEventId = "0",
 ) -> EventSourceResponse:
     await _detail(ctx, run_id)
+    return await stream_events(ctx, AgentRun, run_id, last_event_id)
+
+
+async def stream_events(
+    ctx: OrgContext,
+    model: type[AgentRun] | type[WorkflowRun],
+    run_id: UUID,
+    last_event_id: str,
+) -> EventSourceResponse:
     # A stream can stay open for minutes, so give the connection back before it starts.
     await ctx.session.close()
     return EventSourceResponse(
-        _event_stream(ctx.org_id, run_id, last_event_id),
+        _event_stream(model, ctx.org_id, run_id, last_event_id),
         headers={"Cache-Control": "no-store, no-transform", "X-Accel-Buffering": "no"},
         ping=15,
     )
