@@ -11,6 +11,7 @@ export type Workspace = Schemas["WorkspaceOut"];
 export type Member = Schemas["MemberOut"];
 export type Invitation = Schemas["InvitationOut"];
 export type CreatedInvitation = Schemas["InvitationCreatedOut"];
+export type DataExport = Schemas["DataExportOut"];
 export type AuditLog = Schemas["AuditLogOut"];
 export type Provider = Schemas["ProviderOut"];
 export type ProviderKind = Schemas["ProviderKind"];
