@@ -73,3 +73,10 @@ def workflow_output_hidden(org_id: UUID, viewer_id: UUID) -> ColumnElement[bool]
         WorkflowRun.created_by.is_distinct_from(viewer_id),
         _workflow_read_private(org_id, viewer_id, WorkflowRun.id),
     )
+
+
+def output_private(org_id: UUID) -> ColumnElement[bool]:
+    """True for runs whose output is hidden from anyone except the person they acted for. Such an
+    output must not be copied to a place that others can read."""
+    nobody = UUID(int=0)
+    return output_hidden(org_id, nobody)

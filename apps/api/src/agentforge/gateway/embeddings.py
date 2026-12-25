@@ -208,8 +208,8 @@ def check_vectors(request: EmbeddingRequest, vectors: list[list[float]]) -> None
         if len(vector) != request.dimensions:
             raise ProviderError(
                 ErrorKind.INVALID_REQUEST,
-                f"{request.model} returned {len(vector)} dimensions, but the knowledge base "
-                f"expects {request.dimensions}.",
+                f"{request.model} returned {len(vector)} dimensions instead of "
+                f"{request.dimensions}.",
             )
         if not all(map(math.isfinite, vector)) or not any(vector):
             raise ProviderError(

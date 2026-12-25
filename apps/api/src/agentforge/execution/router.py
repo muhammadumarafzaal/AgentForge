@@ -72,13 +72,15 @@ def invocation(
     iteration: int,
     run_id: UUID | None = None,
     node_execution_id: UUID | None = None,
+    experiment_result_id: UUID | None = None,
 ) -> ModelInvocation:
-    """The stored record of an attempt, made by an agent run or directly by a workflow node."""
+    """The stored record of an attempt, made by an agent run, a workflow node or a judge."""
     candidate, usage, error = attempt.candidate, attempt.usage, attempt.error
     return ModelInvocation(
         organization_id=org_id,
         run_id=run_id,
         node_execution_id=node_execution_id,
+        experiment_result_id=experiment_result_id,
         provider_id=candidate.ref.provider_id,
         provider_kind=candidate.kind,
         model=candidate.ref.model,
