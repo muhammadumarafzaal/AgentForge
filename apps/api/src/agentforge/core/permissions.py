@@ -20,17 +20,25 @@ class Permission(StrEnum):
     AGENTS_WRITE = "agents:write"
     AGENTS_RUN = "agents:run"
     MCP_MANAGE = "mcp:manage"
+    DEPLOYMENTS_WRITE = "deployments:write"
+    # API keys and webhooks, which let other systems in and send data out.
+    API_ACCESS_MANAGE = "api_access:manage"
 
 
 _VIEWER = {Permission.READ}
 _EVALUATOR = _VIEWER | {Permission.AGENTS_RUN}
-_DEVELOPER = _EVALUATOR | {Permission.PROJECTS_WRITE, Permission.AGENTS_WRITE}
+_DEVELOPER = _EVALUATOR | {
+    Permission.PROJECTS_WRITE,
+    Permission.AGENTS_WRITE,
+    Permission.DEPLOYMENTS_WRITE,
+}
 _ADMIN = _DEVELOPER | {
     Permission.MEMBERS_MANAGE,
     Permission.WORKSPACES_MANAGE,
     Permission.AUDIT_READ,
     Permission.PROVIDERS_MANAGE,
     Permission.MCP_MANAGE,
+    Permission.API_ACCESS_MANAGE,
 }
 
 ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {

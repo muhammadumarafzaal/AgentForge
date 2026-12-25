@@ -7,7 +7,10 @@ from sqlalchemy import text
 from agentforge.api.middleware import RequestContextMiddleware
 from agentforge.api.routes import (
     agents,
+    api_keys,
     auth,
+    deployments,
+    invoke,
     mcp,
     organizations,
     overview,
@@ -58,6 +61,9 @@ def create_app() -> FastAPI:
         runs,
         overview,
         mcp,
+        deployments,
+        invoke,
+        api_keys,
         usage,
     ):
         api.include_router(module.router)

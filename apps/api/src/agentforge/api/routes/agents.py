@@ -33,6 +33,7 @@ from agentforge.models import (
 )
 from agentforge.services.access import get_project, visible_projects
 from agentforge.services.audit import record_audit
+from agentforge.services.deployments import has_active_deployment
 
 router = APIRouter(tags=["agents"])
 
@@ -231,9 +232,11 @@ async def read_agent(agent_id: UUID, ctx: ReadCtx) -> AgentOut:
 
 @router.patch("/agents/{agent_id}")
 async def update_agent(agent_id: UUID, body: AgentPatch, ctx: WriteCtx) -> AgentOut:
-    agent = await get_agent(ctx, agent_id)
+    agent = await get_agent(ctx, agent_id, lock=body.archived is not None)
     changes = body.model_dump(exclude_none=True)
     archived = changes.pop("archived", None)
+    if archived and await has_active_deployment(ctx.session, agent.id):
+        raise Conflict("Pause the deployments of this agent first.", code="agent_deployed")
     for field, value in changes.items():
         setattr(agent, field, value)
     if archived is not None:
