@@ -40,7 +40,7 @@ function RetentionForm({ days, onClose }: { days: number | null; onClose: () => 
       open
       onOpenChange={(open) => !open && onClose()}
       title="How long runs are kept"
-      description="Finished runs that are older are deleted for good, with their input, output and trace. This includes runs that exist now, within an hour. Runs of experiments stay with their experiment. So do usage totals, memory and the audit log."
+      description="Finished runs that are older are deleted for good, with their input, output and trace. This includes runs that exist now, within an hour. Runs of experiments are kept, because they belong to their experiment. Usage totals, memory and the audit log stay too."
       submitLabel="Save"
       pending={save.isPending}
       error={save.error}
