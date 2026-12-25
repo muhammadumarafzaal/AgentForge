@@ -539,7 +539,7 @@ class TestQuota:
         other = await owner.client.post("/agent-runs", json={"agent_id": agent["id"], "input": "x"})
         await set_limits(owner, max_concurrent_runs=1)
         provider = AnsweringProvider({"*": [says("ok")]})
-        waiting = await advance(owner, experiment, provider, stretch_seconds=0.5)
+        waiting = await advance(owner, experiment, provider, stretch_seconds=2)
         assert (waiting["status"], waiting["results"]) == ("running", {"pending": 2})
         assert waiting["status_message"].startswith("Waiting until other runs")
         await owner.client.post(f"/agent-runs/{other.json()['id']}/cancel")

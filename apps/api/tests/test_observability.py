@@ -203,7 +203,7 @@ class TestSearch:
             cursor = page["next_cursor"]
             if len(seen) == 2:
                 # A new run does not move the others to another page.
-                await add_run(owner, agent, datetime.now(UTC))
+                await add_run(owner, agent, datetime.now(UTC), milliseconds=0)
             if cursor is None:
                 break
             assert len(page["items"]) == 2
@@ -656,7 +656,8 @@ class TestExport:
         assert headers["content-type"] == "application/json"
         text = json.dumps(body)
         assert "PRIVATE" not in text
-        assert "1111" not in text
+        # Not only the digits, because an id or a time can contain them.
+        assert "1111 + 1" not in text
         [scope] = body["resourceSpans"][0]["scopeSpans"]
         sent = scope["spans"]
         shown = await read(owner, run["trace_id"])
