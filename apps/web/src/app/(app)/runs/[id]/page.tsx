@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
 
+import { PendingApprovals } from "@/components/approvals/approval-card";
 import { MockBadge, StatusLabel } from "@/components/run-status";
 import { Timeline } from "@/components/runs/timeline";
 import { ErrorState, ListSkeleton, PageHeader } from "@/components/states";
@@ -88,6 +89,18 @@ export default function RunPage() {
             <p className="text-destructive">{run.error_message}</p>
             <p className="mt-1 font-mono text-xs text-muted-foreground">{run.error_code}</p>
           </div>
+        )}
+        {run.status === "waiting_approval" && <PendingApprovals run={{ agent_run_id: run.id }} />}
+        {run.workflow_run_id && (
+          <p className="text-sm text-muted-foreground">
+            Started by a workflow.{" "}
+            <Link
+              href={`/workflows/runs/${run.workflow_run_id}`}
+              className="underline underline-offset-4 hover:text-foreground"
+            >
+              Open the workflow run
+            </Link>
+          </p>
         )}
         <Block title="Input">
           <p className={text}>{run.input}</p>

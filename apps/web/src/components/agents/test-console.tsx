@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { PendingApprovals } from "@/components/approvals/approval-card";
 import { MockBadge, StatusLabel } from "@/components/run-status";
 import { RunSteps } from "@/components/runs/run-steps";
 import { Button } from "@/components/ui/button";
@@ -126,6 +127,9 @@ export function TestConsole({ agent, usesMock }: { agent: Agent; usesMock: boole
             </div>
             <div className="flex-1 space-y-4 p-4">
               <RunSteps steps={live.steps} streaming={!finished} />
+              {live.status === "waiting_approval" && (
+                <PendingApprovals run={{ agent_run_id: runId }} />
+              )}
               {live.error && (
                 <p role="alert" className="text-sm text-destructive">
                   {live.error.message}

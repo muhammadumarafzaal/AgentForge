@@ -36,7 +36,10 @@ export function runReducer(state: LiveRun, action: Action): LiveRun {
   const data = JSON.parse(action.event.data);
   const last = state.steps.at(-1);
   switch (type) {
+    case "run.waiting_approval":
+      return { ...state, status: "waiting_approval" };
     case "run.started":
+    case "run.resumed":
       return { ...state, status: "running" };
     case "text.delta":
       return {
@@ -103,6 +106,37 @@ export function runReducer(state: LiveRun, action: Action): LiveRun {
   }
 }
 
+/**
+ * Read an event stream until its run ends, resuming from the last received event if the connection
+ * drops. Resolves to false when the connection could not be restored.
+ */
+export async function followEvents(
+  path: string,
+  signal: AbortSignal,
+  onEvent: (event: ServerEvent) => void,
+): Promise<boolean> {
+  let lastId = "0";
+  let failures = 0;
+  while (!signal.aborted) {
+    try {
+      const response = await request(path, { headers: { "Last-Event-ID": lastId }, signal });
+      for await (const event of parseEvents(response.body!)) {
+        if (signal.aborted) return true;
+        onEvent(event);
+        lastId = event.id ?? lastId;
+        failures = 0;
+        if (isTerminal(event.type)) return true;
+      }
+    } catch (error) {
+      if (signal.aborted) return true;
+      if (error instanceof ApiError && error.status < 500) failures = MAX_RECONNECTS;
+    }
+    if (++failures > MAX_RECONNECTS) return false;
+    await new Promise((resolve) => setTimeout(resolve, 500 * failures));
+  }
+  return true;
+}
+
 const isTerminal = (type: string) =>
   ["run.succeeded", "run.failed", "run.cancelled"].includes(type);
 const MAX_RECONNECTS = 5;
@@ -117,38 +151,17 @@ export function useRunEvents(runId: string | null): LiveRun {
     const abort = new AbortController();
     dispatch({ reset: true });
 
-    async function follow() {
-      let lastId = "0";
-      let failures = 0;
-      while (!abort.signal.aborted) {
-        try {
-          const response = await request(`/agent-runs/${runId}/events`, {
-            headers: { "Last-Event-ID": lastId },
-            signal: abort.signal,
-          });
-          for await (const event of parseEvents(response.body!)) {
-            if (abort.signal.aborted) return;
-            dispatch({ event });
-            lastId = event.id ?? lastId;
-            failures = 0;
-            if (isTerminal(event.type)) {
-              void queryClient.invalidateQueries({ queryKey: ["runs"] });
-              void queryClient.invalidateQueries({ queryKey: ["overview"] });
-              return;
-            }
-          }
-        } catch (error) {
-          if (abort.signal.aborted) return;
-          if (error instanceof ApiError && error.status < 500) failures = MAX_RECONNECTS;
-        }
-        if (++failures > MAX_RECONNECTS) {
-          dispatch({ connectionLost: true });
-          return;
-        }
-        await new Promise((resolve) => setTimeout(resolve, 500 * failures));
+    void followEvents(`/agent-runs/${runId}/events`, abort.signal, (event) => {
+      dispatch({ event });
+      if (event.type === "run.waiting_approval")
+        void queryClient.invalidateQueries({ queryKey: ["approvals"] });
+      if (isTerminal(event.type)) {
+        void queryClient.invalidateQueries({ queryKey: ["runs"] });
+        void queryClient.invalidateQueries({ queryKey: ["overview"] });
       }
-    }
-    void follow();
+    }).then((connected) => {
+      if (!connected) dispatch({ connectionLost: true });
+    });
     return () => abort.abort();
   }, [runId, queryClient]);
 
