@@ -45,7 +45,7 @@ from agentforge.core.permissions import Permission
 from agentforge.core.redis import enforce_rate_limit
 from agentforge.core.security import seal, unseal
 from agentforge.execution import events
-from agentforge.execution.config import ModelRef
+from agentforge.execution.config import AgentConfig, ModelRef
 from agentforge.execution.queue import enqueue_assistant
 from agentforge.models import (
     TERMINAL_STATUSES,
@@ -67,6 +67,7 @@ from agentforge.models import (
 from agentforge.services.access import visible_projects
 from agentforge.services.knowledge import visible_knowledge_bases
 from agentforge.services.usage import admit_run, lock_usage
+from agentforge.workflows.definition import WorkflowDefinition
 
 log = structlog.get_logger()
 router = APIRouter(prefix="/assistant", tags=["assistant"])
@@ -478,6 +479,9 @@ async def _proposal_out(ctx: OrgContext, proposal: AssistantProposal) -> Proposa
             # The person lost access to the project after the proposal was made.
             raise NotFound("What this proposal changes was not found.")
         project_id, name, number, before = row
+        # With the defaults of settings that are newer than this version, as in the new content.
+        schema = AgentConfig if isinstance(payload, proposals.AgentChange) else WorkflowDefinition
+        before = schema.model_validate(before).model_dump(mode="json")
         fields |= {"name": name, "description": "", "base_version": number, "before": before}
     return ProposalOut(
         id=proposal.id,
