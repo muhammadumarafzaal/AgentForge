@@ -79,6 +79,8 @@ class TraceFilter(BaseModel):
     min_cost_usd: Annotated[Decimal | None, Field(ge=0, le=1_000_000)] = None
     text: Annotated[str | None, StringConstraints(min_length=2, max_length=200)] = None
     mock: bool | None = None
+    # Runs of experiments are found only for a given experiment, as in the list of runs.
+    experiment_id: UUID | None = None
 
     @model_validator(mode="after")
     def _bounded(self) -> "TraceFilter":
@@ -159,7 +161,10 @@ _IN_AGENT_RUN = _Inside(lambda run_id: run_id == AgentRun.id, lambda _: false())
 
 
 def _agent_runs(f: TraceFilter, org_id: UUID, viewer_id: UUID) -> list[ColumnElement[bool]]:
-    conditions: list[ColumnElement[bool]] = [AgentRun.node_execution_id.is_(None)]
+    conditions: list[ColumnElement[bool]] = [
+        AgentRun.node_execution_id.is_(None),
+        AgentRun.experiment_id.is_not_distinct_from(f.experiment_id),
+    ]
     if f.workflow_id or f.workflow_version_id:
         conditions.append(false())
     if f.agent_id:
@@ -195,6 +200,9 @@ def _workflow_runs(f: TraceFilter, org_id: UUID, viewer_id: UUID) -> list[Column
     steps = select(step.id).where(step.run_id == WorkflowRun.id).correlate(WorkflowRun)
     took_part = select(agent_run.id).where(agent_run.node_execution_id.in_(steps))
     inside = _Inside(lambda run_id: run_id.in_(took_part), lambda step_id: step_id.in_(steps))
+    if f.experiment_id:
+        # Experiments run agents only.
+        conditions.append(false())
     if f.workflow_id:
         conditions.append(WorkflowRun.workflow_id == f.workflow_id)
     if f.workflow_version_id:

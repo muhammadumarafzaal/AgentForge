@@ -82,6 +82,7 @@ def _summary(found: FoundTrace) -> TraceSummaryOut:
         error_code=run.error_code,
         error_message=None if found.hidden else run.error_message,
         output_hidden=found.hidden,
+        experiment_id=run.experiment_id if isinstance(run, AgentRun) else None,
         duration_ms=None if found.duration_ms is None else round(found.duration_ms),
         input_tokens=run.input_tokens,
         output_tokens=run.output_tokens,
@@ -250,7 +251,8 @@ async def read_retention(ctx: ReadCtx) -> RetentionOut:
 
 @router.put("/retention")
 async def set_retention(body: RetentionIn, ctx: ManageCtx) -> RetentionOut:
-    """Choose how long finished runs are kept. A worker deletes older ones within the hour."""
+    """Choose how long finished runs are kept. A worker deletes older ones within the hour, except
+    the runs of experiments, which belong to their experiment."""
     organization = await ctx.session.get_one(Organization, ctx.org_id)
     record_audit(
         ctx.session,

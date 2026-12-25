@@ -29,6 +29,8 @@ class TraceSummaryOut(BaseModel):
     error_message: str | None
     # True when what the run produced is hidden from the viewer.
     output_hidden: bool
+    # The experiment that started this run.
+    experiment_id: UUID | None
     # Without the time spent waiting for people. Null until the run has ended.
     duration_ms: int | None
     input_tokens: int

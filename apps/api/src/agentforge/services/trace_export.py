@@ -121,6 +121,9 @@ def to_otlp(run: AgentRun | WorkflowRun, trace: Trace) -> dict[str, Any]:
     owner = {
         "agentforge.organization.id": str(run.organization_id),
         "agentforge.project.id": str(run.project_id),
+        "agentforge.experiment.id": (
+            str(run.experiment_id) if isinstance(run, AgentRun) and run.experiment_id else None
+        ),
     }
     spans = [
         _otlp_span(run.trace_id, span, owner if span.depth == 0 else {}) for span in trace.spans

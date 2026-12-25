@@ -1,10 +1,11 @@
 """Statistics about runs, in projects that the viewer can see.
 
 They agree with the metering in services/usage.py: a run counts when it was created, an agent run
-inside a workflow is part of that one, and tokens and cost count when a model was called. Two things
-differ on purpose. Calls outside of runs, such as indexing a document, appear only under usage, and
-runs that were deleted no longer appear here. Durations leave out the time a run waited
-for people.
+inside a workflow is part of that one, and tokens and cost count when a model was called. Three
+things differ on purpose. Runs of experiments say nothing about the agents in use, so they appear
+only under usage, which counts what the organization consumes. So do calls outside of runs, such as
+indexing a document or a judge that rates an answer. Runs that were deleted no longer appear here.
+Durations leave out the time a run waited for people.
 """
 
 from dataclasses import dataclass
@@ -64,6 +65,8 @@ _TOP_ERRORS = 50
 _MAX_NAMES = 200
 _PERCENTILES = (0.5, 0.95, 0.99)
 _FINISHED = (RunStatus.SUCCEEDED, RunStatus.FAILED)
+# Also true where a query joins no agent run.
+_NO_EXPERIMENT = AgentRun.experiment_id.is_(None)
 
 
 @dataclass(frozen=True)
@@ -181,7 +184,7 @@ def _runs(window: Window) -> Subquery:
         return query if window.mock is None else query.where(model.is_mock.is_(window.mock))
 
     return union_all(
-        of(AgentRun, agent_duration_ms(), AgentRun.node_execution_id.is_(None)),
+        of(AgentRun, agent_duration_ms(), AgentRun.node_execution_id.is_(None), _NO_EXPERIMENT),
         of(WorkflowRun, workflow_duration_ms()),
     ).subquery()
 
@@ -199,7 +202,9 @@ def _of_runs(
         .where(
             model.organization_id == window.org_id,
             model.created_at >= window.since,
+            # Unknown, and so left out, for calls that no run made.
             func.coalesce(AgentRun.project_id, WorkflowRun.project_id).in_(window.projects),
+            _NO_EXPERIMENT,
         )
     )
 
@@ -240,6 +245,7 @@ def _tool_calls(window: Window) -> Subquery:
     """Calls by agents, calls by workflow steps, and calls that were cut off."""
     in_agent_run = (
         AgentRun.project_id.in_(window.projects),
+        _NO_EXPERIMENT,
         *([] if window.mock is None else [AgentRun.is_mock.is_(window.mock)]),
     )
     in_workflow_run = (
@@ -334,8 +340,11 @@ async def daily(session: AsyncSession, window: Window, today: date) -> tuple[Tot
 
 
 async def by_agent(session: AsyncSession, window: Window) -> list[Group]:
-    """Every run of an agent, also inside workflows, as on the usage page."""
-    return await _by_owner(session, window, AgentRun, AgentRun.agent_id, Agent, agent_duration_ms())
+    """Every run of an agent, also inside workflows."""
+    duration = agent_duration_ms()
+    return await _by_owner(
+        session, window, AgentRun, AgentRun.agent_id, Agent, duration, _NO_EXPERIMENT
+    )
 
 
 async def by_workflow(session: AsyncSession, window: Window) -> list[Group]:
@@ -352,6 +361,7 @@ async def _by_owner(
     owner_id: Any,
     owner: type[Agent | Workflow],
     duration: ColumnElement[Any],
+    *where: ColumnElement[bool],
 ) -> list[Group]:
     count = func.count(run.id)
     query = (
@@ -372,6 +382,7 @@ async def _by_owner(
             run.organization_id == window.org_id,
             run.project_id.in_(window.projects),
             run.created_at >= window.since,
+            *where,
         )
         .group_by(owner.id, owner.name)
         .order_by(count.desc(), owner.name)
@@ -520,12 +531,15 @@ async def top_errors(session: AsyncSession, window: Window) -> list[ErrorGroup]:
             ToolExecution.created_at >= window.since,
             ToolExecution.status == CallStatus.FAILED,
             AgentRun.project_id.in_(window.projects),
+            _NO_EXPERIMENT,
             *mocked(AgentRun.is_mock.expression),
         )
     )
     errors = (
         union_all(
-            failed_runs(AgentRun, hidden_agent, AgentRun.node_execution_id.is_(None)),
+            failed_runs(
+                AgentRun, hidden_agent, AgentRun.node_execution_id.is_(None), _NO_EXPERIMENT
+            ),
             failed_runs(WorkflowRun, hidden_workflow),
             model_calls,
             tool_calls,

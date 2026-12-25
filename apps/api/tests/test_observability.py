@@ -24,6 +24,7 @@ from agentforge.services import trace_export
 from agentforge.services.retention import purge_expired_runs
 from agentforge.services.trace_export import export_finished_traces
 from agentforge.workflows.nodes import tool as tool_node
+from tests import evaluation_support as evaluation
 from tests.conftest import create_agent, create_project, make_client, owner_connection
 from tests.support import ScriptedProvider, calls, execute, says, start
 from tests.test_knowledge import SECRET, add, create_base
@@ -475,6 +476,25 @@ class TestRetention:
         assert (memory["key"], memory["source_run_id"]) == ("deadline", None)
         assert (await usage(owner))["daily"][-1] == before
 
+    async def test_runs_of_experiments_stay_with_their_experiment(self, owner):
+        agent, _ = await create_agent(owner)
+        ordinary = await execute(owner, agent, ScriptedProvider(says("Hi")))
+        dataset = await evaluation.create_dataset(owner, ["Hi"])
+        exact = await evaluation.create_evaluator(owner, "exact_match")
+        experiment = await evaluation.begin(owner, dataset, [agent], [exact])
+        await evaluation.advance(owner, experiment, ScriptedProvider(says("Hi")))
+        await sql(
+            "UPDATE agent_runs SET created_at = created_at - interval '40 days', "
+            "finished_at = finished_at - interval '40 days' WHERE organization_id = $1",
+            owner.org_id,
+        )
+        await self.set(owner, 30)
+        assert await purge_expired_runs() == 1
+        assert (await owner.client.get(f"/agent-runs/{ordinary['id']}")).status_code == 404
+        [[result]] = [row["results"] for row in await evaluation.rows(owner, experiment)]
+        assert result["output_preview"] == "Hi"
+        assert (await read(owner, result["trace_id"]))["experiment_id"] == experiment["id"]
+
     async def test_every_link_to_a_run_lets_it_go(self):
         """A foreign key that blocks would stop the job for all organizations."""
         blocking = await sql(
@@ -487,6 +507,88 @@ class TestRetention:
         )
         # The function clears this one itself.
         assert {row["source"] for row in blocking} <= {"memory_entries"}
+
+
+class TestExperiments:
+    """Their runs count as usage, but say nothing about how the agents do in daily use."""
+
+    @pytest.fixture
+    async def experiment(self, owner) -> dict:
+        """One run that works and one that fails, both with a tool, and a judge with an own model.
+        Somebody has also run the agent once."""
+        judge_model = await evaluation.real_model(owner, input_price=2, output_price=2)
+        agent, _ = await create_agent(owner, tools=["calculator"])
+        await execute(owner, agent, ScriptedProvider(says("Hi")))
+        dataset = await evaluation.create_dataset(owner, ["Good", "Bad"])
+        judge = await evaluation.create_evaluator(
+            owner, "judge", criterion="answer_relevance", model=judge_model
+        )
+        experiment = await evaluation.begin(owner, dataset, [agent], [judge])
+        call = calls("calculator", CALCULATE)
+        broken = ProviderError(ErrorKind.INVALID_REQUEST, "Broken by the experiment")
+
+        class Provider(evaluation.AnsweringProvider):
+            async def stream(self, request):
+                last = request.messages[-1]
+                question = next(m.content for m in request.messages if m.role == "user")
+                if request.output_schema:
+                    turn = evaluation.rates(5)
+                elif last.role != "tool":
+                    turn = call
+                elif question == "Bad":
+                    raise broken
+                else:
+                    turn = says("42")
+                for step in turn:
+                    yield step
+
+        return await evaluation.advance(owner, experiment, Provider({}))
+
+    async def test_statistics_leave_them_out(self, owner, experiment):
+        # The judge was called, and by the organization's own model.
+        judged = await sql(
+            "SELECT model FROM model_invocations WHERE experiment_result_id IS NOT NULL "
+            "AND organization_id = $1",
+            owner.org_id,
+        )
+        assert [row["model"] for row in judged] == ["real-1"]
+        found = await analytics(owner)
+        totals = found["totals"]
+        assert (totals["succeeded"], totals["failed"], totals["other"]) == (1, 0, 0)
+        assert (totals["spend"]["input_tokens"], totals["spend"]["output_tokens"]) == (10, 5)
+        assert [(m["name"], m["count"]) for m in found["models"]] == [("mock-1", 1)]
+        assert [(a["count"], a["failed"]) for a in found["agents"]] == [(1, 0)]
+        assert found["tools"] == []
+        assert (await owner.client.get("/observability/errors")).json() == []
+        names = (await owner.client.get("/observability/names")).json()
+        assert names == {"models": ["mock-1"], "tools": []}
+        # Usage has everything: what the organization consumed.
+        today = (await usage(owner))["daily"][-1]
+        assert today["runs"] == 3
+        assert today["tokens"] > 15
+
+    async def test_their_traces_are_found_only_for_the_experiment(self, owner, signup, experiment):
+        rows = await evaluation.rows(owner, experiment)
+        results = [result for row in rows for result in row["results"]]
+        runs = {result["run_id"] for result in results}
+        [ordinary] = await find(owner)
+        assert ordinary not in runs
+        assert set(await find(owner, experiment_id=experiment["id"])) == runs
+        assert await find(owner, experiment_id=experiment["id"], status="failed") == [
+            next(r["run_id"] for r in results if r["status"] == "failed")
+        ]
+        assert await find(owner, experiment_id=str(uuid4())) == []
+        assert await find(await signup("Stranger"), experiment_id=experiment["id"]) == []
+
+        for result in results:
+            trace = await read(owner, result["trace_id"])
+            assert (trace["run_id"], trace["experiment_id"]) == (
+                result["run_id"],
+                experiment["id"],
+            )
+            # The judge rated the answer after the run, which is not part of what the agent did.
+            models = {span["name"] for span in trace["spans"] if span["kind"] == "model"}
+            assert models == {"mock-1"}
 
 
 @asynccontextmanager
