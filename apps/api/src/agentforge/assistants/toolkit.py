@@ -21,6 +21,10 @@ from agentforge.gateway.types import ToolSpec
 from agentforge.knowledge.tools import untrusted
 from agentforge.models import OrganizationMember, User
 
+# Drafts of one turn, valid or not. A model that cannot get one right would otherwise go on until
+# its step limit.
+MAX_DRAFTS = 6
+
 _MAX_TEXT = 2000
 _MAX_OUTPUT = 30_000
 _MAX_PROBLEMS = 20
@@ -63,6 +67,8 @@ class AssistantTool:
     permission: Permission
     arguments: type[BaseModel]
     run: ToolFunction
+    # Whether a call stores a proposal, which is limited for every turn.
+    drafts: bool
 
 
 TOOLS: dict[str, AssistantTool] = {}
@@ -86,7 +92,7 @@ def inline_references(schema: dict[str, Any]) -> dict[str, Any]:
 
 
 def tool(
-    permission: Permission, arguments: type[BaseModel] = NoArguments
+    permission: Permission, arguments: type[BaseModel] = NoArguments, *, drafts: bool = False
 ) -> Callable[[ToolFunction], ToolFunction]:
     """Register a function as a tool. Its docstring is what the model reads about it."""
 
@@ -95,7 +101,7 @@ def tool(
         schema = inline_references(arguments.model_json_schema())
         schema.pop("description", None)
         spec = ToolSpec(run.__name__, description, schema)
-        TOOLS[spec.name] = AssistantTool(spec, permission, arguments, run)
+        TOOLS[spec.name] = AssistantTool(spec, permission, arguments, run, drafts)
         return run
 
     return register
@@ -144,6 +150,13 @@ async def call_tool(
     async with acting_as(turn.org_id, turn.user_id) as ctx:
         if not ctx.can(assistant_tool.permission):
             raise ToolError(f"The role of this person ({ctx.role}) does not allow this.")
+        if assistant_tool.drafts:
+            if turn.drafts >= MAX_DRAFTS:
+                raise ToolError(
+                    f"This was tried {MAX_DRAFTS} times. Stop drafting and tell the person what is "
+                    "open."
+                )
+            turn.drafts += 1
         try:
             checked = assistant_tool.arguments.model_validate(arguments)
         except ValidationError as error:

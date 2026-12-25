@@ -133,8 +133,8 @@ step before anything that is hard to undo.
 - Afterwards explain the steps in order in a few sentences, and what the person should check.
 
 A definition has "nodes" and "edges". A node has an id (lower-case letters, digits, underscores), \
-a type, a name, a position and a config. There is exactly one start and at least one end. The types \
-and their config:
+a type, a name, a position and a config. There is exactly one start and at least one end. The \
+types and their config:
 - start: inputs, a list of name, type (text, number, boolean) and required
 - end: output, a template
 - agent: agent_version_id (latest_version_id of an agent), input (template)

@@ -25,10 +25,6 @@ from agentforge.execution.tools import ToolError
 from agentforge.models import Agent, AssistantProposal, ProposalKind, Workflow
 from agentforge.services.access import get_project
 
-# Drafts of one turn, valid or not. A model that cannot get one right would otherwise go on until
-# its step limit.
-MAX_DRAFTS = 6
-
 
 def _change_schema() -> dict[str, Any]:
     schema = inline_references(AgentConfig.model_json_schema())
@@ -57,14 +53,6 @@ class ProposalId(Input):
     proposal_id: UUID
 
 
-def _count_draft(turn: Turn) -> None:
-    if turn.drafts >= MAX_DRAFTS:
-        raise ToolError(
-            f"This was tried {MAX_DRAFTS} times. Stop drafting and tell the person what is open."
-        )
-    turn.drafts += 1
-
-
 async def _require_free_name(
     ctx: OrgContext, model: type[Agent] | type[Workflow], project_id: UUID, name: str
 ) -> None:
@@ -88,23 +76,21 @@ def _stored(proposal: AssistantProposal) -> Found:
     )
 
 
-@tool(Permission.AGENTS_WRITE, AgentIn)
+@tool(Permission.AGENTS_WRITE, AgentIn, drafts=True)
 async def propose_agent(ctx: OrgContext, turn: Turn, arguments: AgentIn) -> Found:
     """Draft a new agent for this person to review. It is checked like a real one, and problems come
     back to you. Take every id from the tools that list projects, models, tools and knowledge
     bases."""
-    _count_draft(turn)
     await get_project(ctx, arguments.project_id, active=True)
     await agents.check_config(ctx, arguments.project_id, arguments.config)
     await _require_free_name(ctx, Agent, arguments.project_id, arguments.name)
     return _stored(await proposals.propose(ctx, turn, ProposalKind.CREATE_AGENT, arguments))
 
 
-@tool(Permission.AGENTS_WRITE, AgentVersionDraft)
+@tool(Permission.AGENTS_WRITE, AgentVersionDraft, drafts=True)
 async def propose_agent_version(ctx: OrgContext, turn: Turn, arguments: AgentVersionDraft) -> Found:
     """Draft a new version of an existing agent for this person to review. Read the agent first, and
     give only the settings that change."""
-    _count_draft(turn)
     agent = await agents.get_agent(ctx, arguments.agent_id)
     if agent.archived_at is not None:
         raise Conflict("This agent is archived.")
@@ -125,11 +111,10 @@ async def propose_agent_version(ctx: OrgContext, turn: Turn, arguments: AgentVer
     return _stored(await proposals.propose(ctx, turn, ProposalKind.SAVE_AGENT_VERSION, change))
 
 
-@tool(Permission.AGENTS_WRITE, WorkflowIn)
+@tool(Permission.AGENTS_WRITE, WorkflowIn, drafts=True)
 async def propose_workflow(ctx: OrgContext, turn: Turn, arguments: WorkflowIn) -> Found:
     """Draft a new workflow for this person to review. The server validates the definition, and
     problems come back to you with the step they belong to."""
-    _count_draft(turn)
     await get_project(ctx, arguments.project_id, active=True)
     definition = await workflows.require_valid(ctx, arguments.project_id, arguments.definition)
     await _require_free_name(ctx, Workflow, arguments.project_id, arguments.name)
@@ -137,13 +122,12 @@ async def propose_workflow(ctx: OrgContext, turn: Turn, arguments: WorkflowIn) -
     return _stored(await proposals.propose(ctx, turn, ProposalKind.CREATE_WORKFLOW, complete))
 
 
-@tool(Permission.AGENTS_WRITE, WorkflowVersionDraft)
+@tool(Permission.AGENTS_WRITE, WorkflowVersionDraft, drafts=True)
 async def propose_workflow_version(
     ctx: OrgContext, turn: Turn, arguments: WorkflowVersionDraft
 ) -> Found:
     """Draft a new version of an existing workflow for this person to review. Read the workflow
     first, and give the complete new definition."""
-    _count_draft(turn)
     workflow = await workflows.get_workflow(ctx, arguments.workflow_id)
     if workflow.archived_at is not None:
         raise Conflict("This workflow is archived.")

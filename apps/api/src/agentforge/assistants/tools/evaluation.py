@@ -67,7 +67,7 @@ async def list_experiments(ctx: OrgContext, _: Turn, arguments: ProjectChoice) -
 @tool(Permission.READ, ExperimentId)
 async def get_experiment(ctx: OrgContext, _: Turn, arguments: ExperimentId) -> Found:
     """Read one experiment: the average of every metric for each variant, its thresholds, and how
-    far a judge agrees with people. "missing" counts examples without a value. They are not zeros."""
+    far a judge agrees with people. "missing" counts examples without a value, never zeros."""
     found = await experiments.read_experiment(arguments.experiment_id, ctx)
     examples = found.total // max(len(found.variants), 1)
     data: dict[str, Any] = found.model_dump(mode="json")
