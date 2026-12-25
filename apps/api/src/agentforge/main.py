@@ -14,6 +14,7 @@ from agentforge.api.routes import (
     projects,
     providers,
     runs,
+    usage,
     workspaces,
 )
 from agentforge.core.config import get_settings
@@ -57,6 +58,7 @@ def create_app() -> FastAPI:
         runs,
         overview,
         mcp,
+        usage,
     ):
         api.include_router(module.router)
     app.include_router(api)

@@ -15,12 +15,18 @@ class AppError(Exception):
     code = "bad_request"
 
     def __init__(
-        self, message: str, *, code: str | None = None, headers: dict[str, str] | None = None
+        self,
+        message: str,
+        *,
+        code: str | None = None,
+        headers: dict[str, str] | None = None,
+        details: Any = None,
     ) -> None:
         super().__init__(message)
         self.message = message
         self.code = code or self.code
         self.headers = headers
+        self.details = details
 
 
 class Unauthenticated(AppError):
@@ -41,6 +47,11 @@ class NotFound(AppError):
 class Conflict(AppError):
     status_code = 409
     code = "conflict"
+
+
+class PayloadTooLarge(AppError):
+    status_code = 413
+    code = "payload_too_large"
 
 
 class Unprocessable(AppError):
@@ -68,7 +79,9 @@ def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def app_error(request: Request, exc: AppError) -> JSONResponse:
         return JSONResponse(
-            _body(request, exc.code, exc.message), exc.status_code, headers=exc.headers
+            jsonable_encoder(_body(request, exc.code, exc.message, exc.details)),
+            exc.status_code,
+            headers=exc.headers,
         )
 
     @app.exception_handler(RequestValidationError)

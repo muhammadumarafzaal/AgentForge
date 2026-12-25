@@ -35,6 +35,7 @@ from agentforge.models import (
     RunStatus,
     ToolExecution,
 )
+from agentforge.services.usage import record_model_usage
 
 log = structlog.get_logger()
 
@@ -188,7 +189,8 @@ class RunExecutor:
         self._input_tokens += usage.input_tokens
         self._output_tokens += usage.output_tokens
         used_tokens = bool(usage.input_tokens or usage.output_tokens)
-        if attempt.cost is None and (used_tokens or error is None):
+        unpriced = attempt.cost is None and (used_tokens or error is None)
+        if unpriced:
             self._cost = None
         elif self._cost is not None and attempt.cost is not None:
             self._cost += attempt.cost
@@ -217,6 +219,14 @@ class RunExecutor:
                     latency_ms=attempt.latency_ms,
                     started_at=attempt.started_at,
                 )
+            )
+            await record_model_usage(
+                session,
+                self.org_id,
+                input_tokens=usage.input_tokens,
+                output_tokens=usage.output_tokens,
+                cost=attempt.cost,
+                unpriced=unpriced,
             )
             await session.commit()
         await events.publish(

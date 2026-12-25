@@ -3,10 +3,8 @@ from collections.abc import AsyncIterator
 from typing import Annotated, Any
 from uuid import UUID, uuid4
 
-import structlog
 from fastapi import APIRouter, Depends, Header
 from sqlalchemy import Row, Select, func, select, update
-from sqlalchemy.exc import IntegrityError
 from sse_starlette import EventSourceResponse, ServerSentEvent
 
 from agentforge.api.deps import OrgContext, PageDep, require
@@ -20,11 +18,10 @@ from agentforge.api.schemas import (
     ToolExecutionOut,
 )
 from agentforge.core.db import session_scope
-from agentforge.core.errors import AppError, Conflict, NotFound
+from agentforge.core.errors import Conflict, NotFound
 from agentforge.core.permissions import Permission
 from agentforge.core.redis import enforce_rate_limit
 from agentforge.execution import events
-from agentforge.execution.queue import enqueue_run
 from agentforge.models import (
     TERMINAL_STATUSES,
     Agent,
@@ -36,8 +33,8 @@ from agentforge.models import (
     ToolExecution,
 )
 from agentforge.services.access import visible_projects
+from agentforge.services.runs import submit_run
 
-log = structlog.get_logger()
 router = APIRouter(prefix="/agent-runs", tags=["agent runs"])
 
 ReadCtx = Annotated[OrgContext, Depends(require(Permission.READ))]
@@ -78,6 +75,7 @@ def summary(row: Row[AgentRun, str, int]) -> RunSummaryOut:
         created_at=run.created_at,
         started_at=run.started_at,
         finished_at=run.finished_at,
+        deployment_id=run.deployment_id,
     )
 
 
@@ -138,41 +136,7 @@ async def start_run(
         idempotency_key=idempotency_key,
         created_by=ctx.user.id,
     )
-    try:
-        # A savepoint keeps the loaded user and agent usable when the insert collides.
-        async with ctx.session.begin_nested():
-            ctx.session.add(run)
-    except IntegrityError:
-        # Only the idempotency key can collide, so this request was already accepted.
-        existing = await ctx.session.scalar(
-            select(AgentRun).where(
-                AgentRun.organization_id == ctx.org_id,
-                AgentRun.created_by == ctx.user.id,
-                AgentRun.idempotency_key == idempotency_key,
-            )
-        )
-        if existing is None:
-            raise
-        if existing.agent_id != agent.id or existing.input != body.input:
-            raise Conflict(
-                "This idempotency key was used for a different request.",
-                code="idempotency_mismatch",
-            ) from None
-        return await _detail(ctx, existing.id)
-    await ctx.session.commit()
-
-    try:
-        await enqueue_run(ctx.org_id, run.id)
-    except Exception:
-        log.exception("enqueue_failed", run_id=str(run.id))
-        run.status = RunStatus.FAILED
-        run.error_code = "queue_unavailable"
-        run.error_message = "The run could not be queued."
-        await ctx.session.commit()
-        error = AppError("The run could not be queued. Try again.", code="queue_unavailable")
-        error.status_code = 503
-        raise error from None
-    return await _detail(ctx, run.id)
+    return await _detail(ctx, await submit_run(ctx.session, run))
 
 
 @router.get("")
@@ -182,6 +146,7 @@ async def list_runs(
     agent_id: UUID | None = None,
     project_id: UUID | None = None,
     status: RunStatus | None = None,
+    deployment_id: UUID | None = None,
 ) -> Page[RunSummaryOut]:
     query = visible_runs(ctx)
     if agent_id:
@@ -190,6 +155,8 @@ async def list_runs(
         query = query.where(AgentRun.project_id == project_id)
     if status:
         query = query.where(AgentRun.status == status)
+    if deployment_id:
+        query = query.where(AgentRun.deployment_id == deployment_id)
     total = await ctx.session.scalar(
         select(func.count()).select_from(query.with_only_columns(AgentRun.id).subquery())
     )
