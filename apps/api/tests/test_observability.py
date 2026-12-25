@@ -449,6 +449,7 @@ class TestRetention:
                 [owner.org_id, stranger.org_id],
             )
         recent = await execute(owner, agent, ScriptedProvider(says("New")))
+        await spans.flush()
         before = (await usage(owner))["daily"][-1]
 
         # Nothing is deleted until somebody has asked for it.

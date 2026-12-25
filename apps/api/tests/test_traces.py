@@ -483,6 +483,26 @@ class TestWhenTelemetryFails:
         # Nothing was lost: it is written once the database is back.
         assert "  memory Recall memory" in shape(await read(owner, run["trace_id"]))
 
+    async def test_flushing_waits_for_a_write_that_has_already_started(
+        self, owner, remembering, monkeypatch
+    ):
+        """Otherwise a worker that stops would close the database in the middle of it."""
+        store, started = spans._Buffer._store, asyncio.Event()
+
+        async def slowly(self, *arguments):
+            started.set()
+            await asyncio.sleep(0.2)
+            await store(self, *arguments)
+
+        monkeypatch.setattr(spans._Buffer, "_store", slowly)
+        run = await execute(owner, remembering, ScriptedProvider(says("Fine")))
+        first = asyncio.create_task(spans.flush())
+        await started.wait()
+        assert await spans.flush()
+        trace = await owner.client.get(f"/observability/traces/{run['trace_id']}")
+        assert "memory" in {span["kind"] for span in trace.json()["spans"]}
+        await first
+
     async def test_spans_beyond_the_limit_are_counted_in_the_trace(
         self, owner, remembering, monkeypatch
     ):

@@ -197,6 +197,7 @@ class _Buffer:
         self._size = 0
         self._lost: Counter[_Caller] = Counter()
         self._writer: asyncio.Task[None] | None = None
+        self._writing = asyncio.Lock()
 
     def add(self, caller: _Caller, span: dict[str, Any]) -> None:
         if self._size < _MAX_WAITING:
@@ -217,6 +218,11 @@ class _Buffer:
 
     async def flush(self) -> bool:
         """Store what is waiting. Returns False when the database did not accept it."""
+        # What another call has already taken is stored too once this one returns.
+        async with self._writing:
+            return await self._flush()
+
+    async def _flush(self) -> bool:
         for caller in [*self._waiting, *(c for c in self._lost if c not in self._waiting)]:
             spans, lost = self._waiting.pop(caller, []), self._lost.pop(caller, 0)
             self._size -= len(spans)
