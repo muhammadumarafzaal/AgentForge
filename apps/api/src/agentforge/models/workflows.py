@@ -80,6 +80,7 @@ class WorkflowRun(TenantMixin, IdMixin, Base):
         _tenant_fk("workflow_version_id", "workflow_versions"),
         Index("ix_workflow_runs_org_created", "organization_id", "created_at"),
         Index("ix_workflow_runs_workflow_created", "workflow_id", "created_at"),
+        Index("ix_workflow_runs_finished", "finished_at", "id"),
     )
 
     project_id: Mapped[UUID] = mapped_column(index=True)
@@ -115,6 +116,7 @@ class NodeExecution(TenantMixin, IdMixin, Base):
         UniqueConstraint("organization_id", "id"),
         UniqueConstraint("run_id", "node_id", "visit", "attempt"),
         _tenant_fk("run_id", "workflow_runs"),
+        Index("ix_node_executions_org_created", "organization_id", "created_at"),
     )
 
     run_id: Mapped[UUID]

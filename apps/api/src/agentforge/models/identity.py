@@ -1,7 +1,15 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import ForeignKey, ForeignKeyConstraint, Index, String, UniqueConstraint, text
+from sqlalchemy import (
+    CheckConstraint,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Index,
+    String,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -34,8 +42,11 @@ class AuthSession(IdMixin, Base):
 
 class Organization(TimestampMixin, Base):
     __tablename__ = "organizations"
+    __table_args__ = (CheckConstraint("run_retention_days BETWEEN 1 AND 3650", name="retention"),)
 
     name: Mapped[str] = mapped_column(String(120))
+    # Finished runs are deleted after this time, with everything they recorded. NULL keeps them.
+    run_retention_days: Mapped[int | None]
 
 
 class OrganizationMember(TenantMixin, TimestampMixin, Base):

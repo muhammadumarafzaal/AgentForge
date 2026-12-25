@@ -49,6 +49,7 @@ from agentforge.models.mcp import (
     McpTransport,
 )
 from agentforge.models.memory import ConversationThread, MemoryEntry, MemoryNamespace
+from agentforge.models.observability import Span, SpanKind
 from agentforge.models.usage import OrganizationPlan, OrganizationQuota, Plan, UsageDay
 from agentforge.models.webhooks import (
     TEST_EVENT,
@@ -120,6 +121,8 @@ __all__ = [
     "ProviderCredential",
     "RetrievalLog",
     "RunStatus",
+    "Span",
+    "SpanKind",
     "TenantMixin",
     "ToolExecution",
     "UsageDay",

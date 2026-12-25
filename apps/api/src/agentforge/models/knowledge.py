@@ -159,6 +159,9 @@ class EmbeddingInvocation(TenantMixin, IdMixin, Base):
     # The agent run or the workflow step that searched, if any.
     run_id: Mapped[UUID | None] = mapped_column(index=True)
     node_execution_id: Mapped[UUID | None] = mapped_column(index=True)
+    # The search it was made for, and when it started. NULL for calls before these were recorded.
+    parent_id: Mapped[UUID | None]
+    started_at: Mapped[datetime | None]
     provider_kind: Mapped[ProviderKind] = mapped_column(str_enum(ProviderKind, "provider_kind"))
     model: Mapped[str] = mapped_column(String(200))
     purpose: Mapped[Literal["document", "query"]] = mapped_column(String(20))
@@ -187,6 +190,9 @@ class RetrievalLog(TenantMixin, IdMixin, Base):
     # The agent run or the workflow step that searched, if any.
     run_id: Mapped[UUID | None] = mapped_column(index=True)
     node_execution_id: Mapped[UUID | None] = mapped_column(index=True)
+    # The tool call that searched, if any. NULL for searches before this was recorded.
+    parent_id: Mapped[UUID | None]
+    started_at: Mapped[datetime | None]
     user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     knowledge_base_ids: Mapped[list[UUID]] = mapped_column(ARRAY(Uuid))
     query: Mapped[str] = mapped_column(Text)
