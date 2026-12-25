@@ -40,6 +40,18 @@ describe("agent form", () => {
       { path: "prompt", before: "Empty", after: "Hi" },
     ]);
   });
+
+  it("does not take another order of keys for a change", () => {
+    const before = { rules: [{ left: "a", right: "1" }] };
+    expect(diffConfigs(before, { rules: [{ right: "1", left: "a" }] })).toEqual([]);
+    expect(diffConfigs(before, { rules: [{ right: "2", left: "a" }] })).toEqual([
+      {
+        path: "rules",
+        before: '[{"left":"a","right":"1"}]',
+        after: '[{"left":"a","right":"2"}]',
+      },
+    ]);
+  });
 });
 
 describe("knowledge", () => {
