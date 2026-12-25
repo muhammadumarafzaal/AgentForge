@@ -25,6 +25,15 @@ from agentforge.models.identity import (
     Workspace,
     WorkspaceMember,
 )
+from agentforge.models.knowledge import (
+    Document,
+    DocumentChunk,
+    DocumentStatus,
+    DocumentVisibility,
+    EmbeddingInvocation,
+    KnowledgeBase,
+    RetrievalLog,
+)
 from agentforge.models.mcp import (
     ApprovalPolicy,
     McpServer,
@@ -32,6 +41,7 @@ from agentforge.models.mcp import (
     McpToolPermission,
     McpTransport,
 )
+from agentforge.models.memory import ConversationThread, MemoryEntry, MemoryNamespace
 from agentforge.models.workflows import (
     Checkpoint,
     CheckpointBlob,
@@ -60,12 +70,21 @@ __all__ = [
     "Checkpoint",
     "CheckpointBlob",
     "CheckpointWrite",
+    "ConversationThread",
+    "Document",
+    "DocumentChunk",
+    "DocumentStatus",
+    "DocumentVisibility",
+    "EmbeddingInvocation",
     "HealthStatus",
     "Invitation",
+    "KnowledgeBase",
     "McpServer",
     "McpTool",
     "McpToolPermission",
     "McpTransport",
+    "MemoryEntry",
+    "MemoryNamespace",
     "ModelInvocation",
     "ModelProviderConfig",
     "NodeExecution",
@@ -74,6 +93,7 @@ __all__ = [
     "OrganizationMember",
     "Project",
     "ProviderCredential",
+    "RetrievalLog",
     "RunStatus",
     "TenantMixin",
     "ToolExecution",

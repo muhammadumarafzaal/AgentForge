@@ -18,6 +18,7 @@ erDiagram
   users o|--o{ agent_runs : created_by
   node_executions o|--o{ agent_runs : node_execution_id
   projects ||--o{ agent_runs : project_id
+  conversation_threads o|--o{ agent_runs : thread_id
   agents ||--o{ agent_versions : agent_id
   users o|--o{ agent_versions : created_by
   users o|--o{ agents : created_by
@@ -33,12 +34,26 @@ erDiagram
   workflow_runs ||--o{ checkpoint_blobs : run_id
   workflow_runs ||--o{ checkpoint_writes : run_id
   workflow_runs ||--o{ checkpoints : run_id
+  agents ||--o{ conversation_threads : agent_id
+  users ||--o{ conversation_threads : created_by
+  documents ||--o{ document_chunks : document_id
+  documents ||--o{ document_chunks : knowledge_base_id
+  users o|--o{ documents : created_by
+  knowledge_bases ||--o{ documents : knowledge_base_id
+  node_executions o|--o{ embedding_invocations : node_execution_id
+  agent_runs o|--o{ embedding_invocations : run_id
   users o|--o{ invitations : invited_by
+  users o|--o{ knowledge_bases : created_by
+  projects ||--o{ knowledge_bases : project_id
   users o|--o{ mcp_servers : created_by
   projects ||--o{ mcp_tool_permissions : project_id
   mcp_tools ||--o{ mcp_tool_permissions : tool_id
   users o|--o{ mcp_tools : reviewed_by
   mcp_servers ||--o{ mcp_tools : server_id
+  agents o|--o{ memory_entries : agent_id
+  projects ||--o{ memory_entries : project_id
+  agent_runs o|--o{ memory_entries : source_run_id
+  users o|--o{ memory_entries : user_id
   model_providers ||--o{ model_catalog : provider_id
   node_executions o|--o{ model_invocations : node_execution_id
   agent_runs o|--o{ model_invocations : run_id
@@ -48,6 +63,10 @@ erDiagram
   workspaces ||--o{ projects : workspace_id
   users o|--o{ provider_credentials : created_by
   model_providers ||--o{ provider_credentials : provider_id
+  node_executions o|--o{ retrieval_logs : node_execution_id
+  projects ||--o{ retrieval_logs : project_id
+  agent_runs o|--o{ retrieval_logs : run_id
+  users o|--o{ retrieval_logs : user_id
   agent_runs ||--o{ tool_executions : run_id
   users o|--o{ workflow_runs : created_by
   projects ||--o{ workflow_runs : project_id
@@ -70,9 +89,11 @@ erDiagram
 | project_id | UUID |  | projects |
 | agent_id | UUID |  | agents |
 | agent_version_id | UUID |  | agent_versions |
+| thread_id | UUID | yes | conversation_threads |
 | trace_id | VARCHAR(32) |  |  |
 | status | VARCHAR(32) |  |  |
 | is_mock | BOOLEAN |  |  |
+| is_private | BOOLEAN |  |  |
 | input | TEXT |  |  |
 | output | TEXT | yes |  |
 | error_code | VARCHAR(60) | yes |  |
@@ -210,6 +231,88 @@ erDiagram
 | checkpoint_ns | TEXT |  |  |
 | run_id | UUID |  | workflow_runs |
 
+### conversation_threads
+
+| Column | Type | Null | References |
+| --- | --- | --- | --- |
+| agent_id | UUID |  | agents |
+| title | VARCHAR(120) |  |  |
+| created_by | UUID |  | users |
+| organization_id | UUID |  | organizations |
+| updated_at | TIMESTAMP WITH TIME ZONE |  |  |
+| id | UUID |  |  |
+| created_at | TIMESTAMP WITH TIME ZONE |  |  |
+
+### document_chunks
+
+| Column | Type | Null | References |
+| --- | --- | --- | --- |
+| knowledge_base_id | UUID |  | documents |
+| document_id | UUID |  | documents |
+| position | INTEGER |  |  |
+| content | TEXT |  |  |
+| page | INTEGER | yes |  |
+| section | VARCHAR(500) | yes |  |
+| token_count | INTEGER |  |  |
+| embedding | VECTOR |  |  |
+| search | TSVECTOR |  |  |
+| organization_id | UUID |  | organizations |
+| id | UUID |  |  |
+| created_at | TIMESTAMP WITH TIME ZONE |  |  |
+
+### documents
+
+| Column | Type | Null | References |
+| --- | --- | --- | --- |
+| knowledge_base_id | UUID |  | knowledge_bases |
+| name | VARCHAR(255) |  |  |
+| type | VARCHAR(32) |  |  |
+| size_bytes | INTEGER |  |  |
+| content_hash | VARCHAR(64) |  |  |
+| storage_key | VARCHAR(200) |  |  |
+| version | INTEGER |  |  |
+| attributes | JSONB |  |  |
+| visibility | VARCHAR(32) |  |  |
+| allowed_roles | VARCHAR(32)[] |  |  |
+| allowed_user_ids | UUID[] |  |  |
+| status | VARCHAR(32) |  |  |
+| generation | INTEGER |  |  |
+| claim | UUID | yes |  |
+| error_code | VARCHAR(60) | yes |  |
+| error_message | VARCHAR(1000) | yes |  |
+| page_count | INTEGER | yes |  |
+| chunk_count | INTEGER |  |  |
+| token_count | INTEGER |  |  |
+| indexed_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| created_by | UUID | yes | users |
+| organization_id | UUID |  | organizations |
+| updated_at | TIMESTAMP WITH TIME ZONE |  |  |
+| id | UUID |  |  |
+| created_at | TIMESTAMP WITH TIME ZONE |  |  |
+
+### embedding_invocations
+
+| Column | Type | Null | References |
+| --- | --- | --- | --- |
+| knowledge_base_id | UUID |  |  |
+| document_id | UUID | yes |  |
+| provider_id | UUID |  |  |
+| run_id | UUID | yes | agent_runs |
+| node_execution_id | UUID | yes | node_executions |
+| provider_kind | VARCHAR(32) |  |  |
+| model | VARCHAR(200) |  |  |
+| purpose | VARCHAR(20) |  |  |
+| text_count | INTEGER |  |  |
+| status | VARCHAR(32) |  |  |
+| error_code | VARCHAR(60) | yes |  |
+| error_message | VARCHAR(1000) | yes |  |
+| input_tokens | INTEGER | yes |  |
+| cost_usd | NUMERIC(14, 8) | yes |  |
+| latency_ms | INTEGER |  |  |
+| organization_id | UUID |  | organizations |
+| id | UUID |  |  |
+| created_at | TIMESTAMP WITH TIME ZONE |  |  |
+
 ### invitations
 
 | Column | Type | Null | References |
@@ -222,6 +325,24 @@ erDiagram
 | accepted_at | TIMESTAMP WITH TIME ZONE | yes |  |
 | revoked_at | TIMESTAMP WITH TIME ZONE | yes |  |
 | organization_id | UUID |  | organizations |
+| id | UUID |  |  |
+| created_at | TIMESTAMP WITH TIME ZONE |  |  |
+
+### knowledge_bases
+
+| Column | Type | Null | References |
+| --- | --- | --- | --- |
+| project_id | UUID |  | projects |
+| name | VARCHAR(120) |  |  |
+| description | VARCHAR(2000) |  |  |
+| embedding_provider_id | UUID |  |  |
+| embedding_model | VARCHAR(200) |  |  |
+| dimensions | INTEGER |  |  |
+| chunk_size | INTEGER |  |  |
+| chunk_overlap | INTEGER |  |  |
+| created_by | UUID | yes | users |
+| organization_id | UUID |  | organizations |
+| updated_at | TIMESTAMP WITH TIME ZONE |  |  |
 | id | UUID |  |  |
 | created_at | TIMESTAMP WITH TIME ZONE |  |  |
 
@@ -284,6 +405,23 @@ erDiagram
 | last_seen_at | TIMESTAMP WITH TIME ZONE |  |  |
 | stale | BOOLEAN |  |  |
 | organization_id | UUID |  | organizations |
+| id | UUID |  |  |
+| created_at | TIMESTAMP WITH TIME ZONE |  |  |
+
+### memory_entries
+
+| Column | Type | Null | References |
+| --- | --- | --- | --- |
+| project_id | UUID |  | projects |
+| namespace | VARCHAR(32) |  |  |
+| user_id | UUID | yes | users |
+| agent_id | UUID | yes | agents |
+| key | VARCHAR(120) |  |  |
+| value | TEXT |  |  |
+| source_run_id | UUID | yes | agent_runs |
+| expires_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| organization_id | UUID |  | organizations |
+| updated_at | TIMESTAMP WITH TIME ZONE |  |  |
 | id | UUID |  |  |
 | created_at | TIMESTAMP WITH TIME ZONE |  |  |
 
@@ -409,6 +547,25 @@ erDiagram
 | encrypted_value | BYTEA |  |  |
 | last_four | VARCHAR(4) |  |  |
 | created_by | UUID | yes | users |
+| organization_id | UUID |  | organizations |
+| id | UUID |  |  |
+| created_at | TIMESTAMP WITH TIME ZONE |  |  |
+
+### retrieval_logs
+
+| Column | Type | Null | References |
+| --- | --- | --- | --- |
+| project_id | UUID |  | projects |
+| run_id | UUID | yes | agent_runs |
+| node_execution_id | UUID | yes | node_executions |
+| user_id | UUID | yes | users |
+| knowledge_base_ids | UUID[] |  |  |
+| query | TEXT |  |  |
+| settings | JSONB |  |  |
+| results | JSONB |  |  |
+| document_ids | UUID[] |  |  |
+| used_restricted | BOOLEAN |  |  |
+| latency_ms | INTEGER |  |  |
 | organization_id | UUID |  | organizations |
 | id | UUID |  |  |
 | created_at | TIMESTAMP WITH TIME ZONE |  |  |

@@ -9,12 +9,15 @@ from agentforge.api.routes import (
     agents,
     approvals,
     auth,
+    knowledge,
     mcp,
+    memories,
     organizations,
     overview,
     projects,
     providers,
     runs,
+    threads,
     workflow_runs,
     workflows,
     workspaces,
@@ -60,9 +63,13 @@ def create_app() -> FastAPI:
         runs,
         overview,
         mcp,
+        workflows,
+        workflow_runs,
+        approvals,
+        knowledge,
+        memories,
+        threads,
     ):
-        api.include_router(module.router)
-    for module in (workflows, workflow_runs, approvals):
         api.include_router(module.router)
     app.include_router(api)
 

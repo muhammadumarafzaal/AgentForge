@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type { AgentConfig, CatalogModel } from "./api";
+import { defaultRetrieval, fromRetrieval, retrievalFields, toRetrieval } from "./knowledge";
 
 const integer = (min: number, max: number) =>
   z
@@ -39,6 +40,12 @@ export const configSchema = z.object({
   max_total_tokens: integer(100, 5_000_000),
   max_attempts: integer(1, 5),
   backoff_seconds: z.number("Enter 0 to 30.").min(0, "Enter 0 to 30.").max(30, "Enter 0 to 30."),
+  knowledge_base_ids: z.array(z.string()).max(10, "Choose at most 10."),
+  ...retrievalFields,
+  history_tokens: integer(0, 500_000),
+  namespaces: z.array(z.enum(["user", "agent", "project"])),
+  recall_limit: integer(0, 50),
+  retention_days: integer(1, 3650).nullable(),
 });
 
 export type ConfigForm = z.infer<typeof configSchema>;
@@ -68,6 +75,12 @@ export const defaultConfig: ConfigForm = {
   max_total_tokens: 100_000,
   max_attempts: 3,
   backoff_seconds: 1,
+  knowledge_base_ids: [],
+  ...defaultRetrieval,
+  history_tokens: 8000,
+  namespaces: [],
+  recall_limit: 10,
+  retention_days: 90,
 };
 
 export function toForm(config: AgentConfig): ConfigForm {
@@ -85,6 +98,9 @@ export function toForm(config: AgentConfig): ConfigForm {
     mcp_tools: config.mcp_tools,
     ...limits,
     ...retry,
+    knowledge_base_ids: config.knowledge.knowledge_base_ids,
+    ...fromRetrieval(config.knowledge.retrieval),
+    ...config.memory,
   };
 }
 
@@ -108,6 +124,13 @@ export function toConfig(form: ConfigForm, supports: { temperature: boolean; eff
       max_total_tokens: form.max_total_tokens,
     },
     retry: { max_attempts: form.max_attempts, backoff_seconds: form.backoff_seconds },
+    knowledge: { knowledge_base_ids: form.knowledge_base_ids, retrieval: toRetrieval(form) },
+    memory: {
+      history_tokens: form.history_tokens,
+      namespaces: form.namespaces,
+      recall_limit: form.recall_limit,
+      retention_days: form.retention_days,
+    },
   };
 }
 

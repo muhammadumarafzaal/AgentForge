@@ -33,6 +33,7 @@ from agentforge.models import (
 )
 from agentforge.services.access import get_project, visible_projects
 from agentforge.services.audit import record_audit
+from agentforge.services.knowledge import check_knowledge
 
 router = APIRouter(tags=["agents"])
 
@@ -202,6 +203,7 @@ async def create_agent(body: AgentIn, ctx: WriteCtx) -> AgentOut:
     await get_project(ctx, body.project_id, active=True)
     await check_models(ctx, body.config)
     await _check_mcp_tools(ctx, body.project_id, body.config)
+    await check_knowledge(ctx, body.project_id, body.config)
     agent = Agent(
         id=uuid4(),
         organization_id=ctx.org_id,
@@ -273,6 +275,7 @@ async def save_version(agent_id: UUID, body: VersionIn, ctx: WriteCtx) -> Versio
         raise Conflict("Restore this agent before editing it.", code="archived")
     await check_models(ctx, body.config)
     await _check_mcp_tools(ctx, agent.project_id, body.config)
+    await check_knowledge(ctx, agent.project_id, body.config)
     number = (await latest_version(ctx, agent_id)).number + 1
     version = _version(ctx, agent_id, number, body)
     ctx.session.add(version)

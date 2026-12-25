@@ -7,9 +7,9 @@ from typing import Any
 from uuid import UUID
 
 import structlog
-from arq import Retry, func
+from arq import Retry, cron, func
 from arq.connections import RedisSettings
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from agentforge.core.config import get_settings
 from agentforge.core.db import get_engine, session_scope
@@ -18,6 +18,7 @@ from agentforge.core.redis import get_redis
 from agentforge.core.security import create_reset_token, decrypt_secret
 from agentforge.execution.mcp.jobs import check_mcp_server, try_mcp_tool
 from agentforge.execution.runner import RunExecutor
+from agentforge.knowledge.ingestion import ingest_document
 from agentforge.models import User
 from agentforge.services.approvals import expire, notify_workflow
 from agentforge.services.email import deliver, enqueue_email
@@ -76,6 +77,20 @@ async def expire_approval(_ctx: dict[str, Any], org_id: str, approval_id: str) -
     await expire(UUID(org_id), UUID(approval_id))
 
 
+async def ingest(_ctx: dict[str, Any], org_id: str, document_id: str, generation: int) -> None:
+    structlog.contextvars.clear_contextvars()
+    structlog.contextvars.bind_contextvars(document_id=document_id)
+    await ingest_document(UUID(org_id), UUID(document_id), generation)
+
+
+async def purge_memories(_ctx: dict[str, Any]) -> None:
+    async with session_scope() as session:
+        purged = await session.scalar(text("SELECT purge_expired_memories()"))
+        await session.commit()
+    if purged:
+        log.info("memories_purged", count=purged)
+
+
 async def startup(_ctx: dict[str, Any]) -> None:
     configure_logging(json=get_settings().environment == "production")
 
@@ -95,7 +110,10 @@ class WorkerSettings:
         send_password_reset,
         check_mcp_server,
         try_mcp_tool,
+        ingest,
     ]
+    # Hourly. arq declares the context as a keyword argument, which it never uses as one.
+    cron_jobs = [cron(purge_memories, minute=17)]  # type: ignore[arg-type]
     on_startup = startup
     on_shutdown = shutdown
     redis_settings = RedisSettings.from_dsn(get_settings().redis_url)

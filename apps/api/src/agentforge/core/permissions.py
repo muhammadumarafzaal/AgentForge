@@ -21,11 +21,16 @@ class Permission(StrEnum):
     AGENTS_RUN = "agents:run"
     MCP_MANAGE = "mcp:manage"
     APPROVALS_DECIDE = "approvals:decide"
+    KNOWLEDGE_WRITE = "knowledge:write"
 
 
 _VIEWER = {Permission.READ}
 _EVALUATOR = _VIEWER | {Permission.AGENTS_RUN}
-_DEVELOPER = _EVALUATOR | {Permission.PROJECTS_WRITE, Permission.AGENTS_WRITE}
+_DEVELOPER = _EVALUATOR | {
+    Permission.PROJECTS_WRITE,
+    Permission.AGENTS_WRITE,
+    Permission.KNOWLEDGE_WRITE,
+}
 _ADMIN = _DEVELOPER | {
     Permission.MEMBERS_MANAGE,
     Permission.WORKSPACES_MANAGE,

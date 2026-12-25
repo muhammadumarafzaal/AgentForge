@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { toast } from "sonner";
 
 import { PendingApprovals } from "@/components/approvals/approval-card";
+import { Citations } from "@/components/knowledge/citations";
 import { MockBadge, StatusLabel } from "@/components/run-status";
 import { Timeline } from "@/components/runs/timeline";
 import { ErrorState, ListSkeleton, PageHeader } from "@/components/states";
@@ -108,6 +109,17 @@ export default function RunPage() {
         {run.output && (
           <Block title="Output">
             <p className={text}>{run.output}</p>
+          </Block>
+        )}
+        {run.output_hidden && (
+          <p className="rounded-lg border p-4 text-sm text-muted-foreground">
+            The output, tool data and passages of this run are hidden. It used documents or personal
+            memory that you may not read.
+          </p>
+        )}
+        {run.citations.length > 0 && (
+          <Block title="Passages found">
+            <Citations citations={run.citations} />
           </Block>
         )}
         <Block title="Timeline">

@@ -28,6 +28,7 @@ from agentforge.execution.graph import (
     RunFailed,
     build_agent_graph,
 )
+from agentforge.execution.memory import load_history, recall
 from agentforge.execution.router import Attempt, ModelRouter, invocation, load_candidates
 from agentforge.execution.toolbox import BoundTool, ToolContext, load_tools
 from agentforge.execution.tools import ToolError, validate_arguments
@@ -39,6 +40,7 @@ from agentforge.gateway.types import (
     ProviderKind,
     ToolCall,
 )
+from agentforge.knowledge.embedding import embedding_usage
 from agentforge.models import (
     AgentRun,
     AgentVersion,
@@ -46,6 +48,7 @@ from agentforge.models import (
     ApprovalKind,
     ApprovalStatus,
     CallStatus,
+    EmbeddingInvocation,
     RunStatus,
     ToolExecution,
 )
@@ -194,7 +197,14 @@ class RunExecutor:
             run.started_at = run.started_at or datetime.now(UTC)
             run.paused_state = None
             version = await session.get_one(AgentVersion, run.agent_version_id)
-            context = ToolContext(self.org_id, run.project_id, self.run_id, run.created_by)
+            context = ToolContext(
+                self.org_id,
+                run.project_id,
+                self.run_id,
+                run.created_by,
+                run.agent_id,
+                run.thread_id,
+            )
             await session.commit()
         return AgentConfig.model_validate(version.config), state, context
 
@@ -261,9 +271,16 @@ class RunExecutor:
                     await task
 
     async def _run_graph(self, config: AgentConfig, state: AgentState, context: ToolContext) -> str:
-        async with session_scope(org_id=self.org_id) as session:
+        async with session_scope(org_id=self.org_id, user_id=context.user_id) as session:
             candidates = await load_candidates(session, self.org_id, config)
             self._tools = await load_tools(session, context, config)
+            # A run that continues after an approval already has these among its messages.
+            if self._approval_id is None:
+                history = await load_history(
+                    session, self.run_id, context.thread_id, config.memory.history_tokens
+                )
+                memories = await recall(session, context, config)
+                state["messages"] = [*memories, *history, *state["messages"]]
         router = ModelRouter(
             config,
             candidates,
@@ -406,6 +423,13 @@ class RunExecutor:
     ) -> None:
         code, message = error or (None, None)
         async with session_scope(org_id=self.org_id) as session:
+            search_cost, mock_search = await embedding_usage(
+                session, EmbeddingInvocation.run_id == self.run_id
+            )
+            values = self._totals()
+            values["is_mock"] = self._is_mock or mock_search
+            if self._cost is not None:
+                values["cost_usd"] = None if search_cost is None else self._cost + search_cost
             await session.execute(
                 update(AgentRun)
                 .where(AgentRun.id == self.run_id, AgentRun.status == RunStatus.RUNNING)
@@ -415,7 +439,7 @@ class RunExecutor:
                     error_code=code,
                     error_message=message[:1000] if message else None,
                     finished_at=datetime.now(UTC),
-                    **self._totals(),
+                    **values,
                 )
             )
             await session.commit()

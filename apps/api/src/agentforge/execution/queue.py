@@ -45,3 +45,13 @@ async def enqueue_expiry(org_id: UUID, approval_id: UUID, expires_at: datetime) 
         # The database decides whether the time is up, and its clock may differ slightly.
         _defer_until=expires_at + timedelta(seconds=30),
     )
+
+
+async def enqueue_ingestion(org_id: UUID, document_id: UUID, generation: int) -> None:
+    await get_queue().enqueue_job(
+        "ingest",
+        str(org_id),
+        str(document_id),
+        generation,
+        _job_id=f"ingest:{document_id}:{generation}",
+    )

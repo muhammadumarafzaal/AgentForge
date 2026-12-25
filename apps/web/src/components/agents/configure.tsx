@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 
 import { ConfigFields, useModelSupport } from "@/components/agents/config-fields";
+import { KnowledgeFields } from "@/components/agents/knowledge-fields";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -43,7 +44,9 @@ export function Configure({ agent, version }: { agent: Agent; version: AgentVers
   return (
     <form noValidate onSubmit={form.handleSubmit((values) => save.mutate(values))}>
       <fieldset disabled={readOnly}>
-        <ConfigFields form={form} projectId={agent.project_id} />
+        <ConfigFields form={form} projectId={agent.project_id}>
+          <KnowledgeFields form={form} projectId={agent.project_id} />
+        </ConfigFields>
       </fieldset>
       {!readOnly && (
         <div className="sticky bottom-0 mt-8 flex flex-wrap items-center gap-3 border-t bg-background py-4">

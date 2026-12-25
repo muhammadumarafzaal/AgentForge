@@ -11,6 +11,7 @@ import hashlib
 import os
 import subprocess
 import sys
+import tempfile
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -31,6 +32,8 @@ for key, value in dotenv_values(API_ROOT.parent.parent / ".env").items():
 os.environ["ENVIRONMENT"] = "test"
 os.environ["SMTP_HOST"] = ""
 os.environ["OLLAMA_ALLOWED_HOSTS"] = "localhost:11434"
+os.environ["STORAGE_BACKEND"] = "local"
+os.environ["STORAGE_DIR"] = tempfile.mkdtemp(prefix="agentforge-test-")
 os.environ["POSTGRES_DB"] = f"agentforge_test_{SLOT}_{WORKER}"
 REDIS_INDEX = 8 + SLOT * 8 + WORKER_INDEX
 os.environ["REDIS_URL"] = os.environ["REDIS_URL"].rsplit("/", 1)[0] + f"/{REDIS_INDEX}"
