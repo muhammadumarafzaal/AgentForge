@@ -13,6 +13,7 @@ import {
   variantName,
   type Experiment,
 } from "@/lib/evaluation";
+import { cn } from "cn";
 
 /** Offers every finished result on the same version of the dataset. */
 export function CompareForm({ experiment }: { experiment: Experiment }) {
@@ -59,7 +60,7 @@ export function CompareForm({ experiment }: { experiment: Experiment }) {
       {baseline && baseline !== candidate ? (
         <Link
           href={`/evaluation/compare?baseline=${baseline}&candidate=${candidate}`}
-          className={buttonVariants({ variant: "outline" })}
+          className={cn(buttonVariants({ variant: "outline" }))}
         >
           Compare
         </Link>

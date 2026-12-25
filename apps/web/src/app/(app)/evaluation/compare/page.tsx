@@ -29,6 +29,7 @@ import {
   type ComparedMetric,
   type Comparison,
 } from "@/lib/evaluation";
+import { cn } from "cn";
 
 function Side({ label, side }: { label: string; side: Comparison["baseline"] }) {
   return (
@@ -227,7 +228,7 @@ function ComparisonView() {
           <Link
             href={`/evaluation/compare?baseline=${candidate}&candidate=${baseline}`}
             replace
-            className={buttonVariants({ variant: "outline" })}
+            className={cn(buttonVariants({ variant: "outline" }))}
           >
             <ArrowLeftRight aria-hidden /> Swap
           </Link>
