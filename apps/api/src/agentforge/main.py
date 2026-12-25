@@ -15,6 +15,7 @@ from agentforge.api.routes import (
     knowledge,
     mcp,
     memories,
+    observability,
     organizations,
     overview,
     projects,
@@ -79,6 +80,7 @@ def create_app() -> FastAPI:
         knowledge,
         memories,
         threads,
+        observability,
     ):
         api.include_router(module.router)
     app.include_router(api)

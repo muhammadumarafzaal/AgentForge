@@ -1717,6 +1717,139 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/observability/traces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Traces
+         * @description Search traces, newest first. Text is searched only in what the caller may read.
+         */
+        get: operations["list_traces_api_v1_observability_traces_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/observability/traces/{trace_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Trace
+         * @description A run with everything it did. The id of an agent run inside a workflow leads to the trace of
+         *     the workflow run.
+         */
+        get: operations["read_trace_api_v1_observability_traces__trace_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/observability/traces/{trace_id}/spans/{span_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Span */
+        get: operations["read_span_api_v1_observability_traces__trace_id__spans__span_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/observability/analytics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Analytics */
+        get: operations["read_analytics_api_v1_observability_analytics_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/observability/errors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Errors
+         * @description The most frequent problems. Messages of runs that are hidden from the caller are left out.
+         */
+        get: operations["list_errors_api_v1_observability_errors_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/observability/names": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Names */
+        get: operations["list_names_api_v1_observability_names_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/observability/retention": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Retention */
+        get: operations["read_retention_api_v1_observability_retention_get"];
+        /**
+         * Set Retention
+         * @description Choose how long finished runs are kept. A worker deletes older ones within the hour.
+         */
+        put: operations["set_retention_api_v1_observability_retention_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/healthz": {
         parameters: {
             query?: never;
@@ -1960,6 +2093,65 @@ export interface components {
             cost_usd: string;
             /** Unpriced Runs */
             unpriced_runs: number;
+        };
+        /** AnalyticsDayOut */
+        AnalyticsDayOut: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Succeeded */
+            succeeded: number;
+            /** Failed */
+            failed: number;
+            /** Other */
+            other: number;
+            latency: components["schemas"]["LatencyOut"];
+            spend: components["schemas"]["SpendOut"];
+        };
+        /** AnalyticsGroupOut */
+        AnalyticsGroupOut: {
+            /** Id */
+            id: string | null;
+            /** Name */
+            name: string;
+            provider: components["schemas"]["ProviderKind"] | null;
+            /** Count */
+            count: number;
+            /** Succeeded */
+            succeeded: number;
+            /** Failed */
+            failed: number;
+            latency: components["schemas"]["LatencyOut"];
+            spend: components["schemas"]["SpendOut"] | null;
+        };
+        /** AnalyticsOut */
+        AnalyticsOut: {
+            totals: components["schemas"]["AnalyticsTotalsOut"];
+            /** Daily */
+            daily: components["schemas"]["AnalyticsDayOut"][];
+            /** Agents */
+            agents: components["schemas"]["AnalyticsGroupOut"][];
+            /** Workflows */
+            workflows: components["schemas"]["AnalyticsGroupOut"][];
+            /** Models */
+            models: components["schemas"]["AnalyticsGroupOut"][];
+            /** Tools */
+            tools: components["schemas"]["AnalyticsGroupOut"][];
+        };
+        /** AnalyticsTotalsOut */
+        AnalyticsTotalsOut: {
+            /** Succeeded */
+            succeeded: number;
+            /** Failed */
+            failed: number;
+            /** Other */
+            other: number;
+            latency: components["schemas"]["LatencyOut"];
+            spend: components["schemas"]["SpendOut"];
+            /** Lost Spans */
+            lost_spans: number;
         };
         /** ApiKeyCreatedOut */
         ApiKeyCreatedOut: {
@@ -2632,6 +2824,27 @@ export interface components {
              */
             config: components["schemas"]["EndConfig"];
         };
+        /** ErrorGroupOut */
+        ErrorGroupOut: {
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "run" | "model" | "tool";
+            /** Code */
+            code: string | null;
+            /** Message */
+            message: string | null;
+            /** Count */
+            count: number;
+            /**
+             * Last Seen At
+             * Format: date-time
+             */
+            last_seen_at: string;
+            /** Trace Id */
+            trace_id: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -2905,6 +3118,15 @@ export interface components {
              *     }
              */
             retrieval: components["schemas"]["RetrievalSettings"];
+        };
+        /** LatencyOut */
+        LatencyOut: {
+            /** P50 Ms */
+            p50_ms: number | null;
+            /** P95 Ms */
+            p95_ms: number | null;
+            /** P99 Ms */
+            p99_ms: number | null;
         };
         /**
          * LimitName
@@ -3457,6 +3679,7 @@ export interface components {
             /** Effort */
             effort?: ("low" | "medium" | "high" | "xhigh" | "max") | null;
         };
+        Name: string;
         /** NoConfig */
         NoConfig: Record<string, never>;
         /** NodeExecutionOut */
@@ -4079,6 +4302,16 @@ export interface components {
              */
             repeat_interrupted: boolean;
         };
+        /** RetentionIn */
+        RetentionIn: {
+            /** Days */
+            days: number | null;
+        };
+        /** RetentionOut */
+        RetentionOut: {
+            /** Days */
+            days: number | null;
+        };
         /** RetrievalSettings */
         RetrievalSettings: {
             /**
@@ -4476,6 +4709,113 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** SpanDetailOut */
+        SpanDetailOut: {
+            /** Id */
+            id: string;
+            /** Parent Id */
+            parent_id: string | null;
+            /** Depth */
+            depth: number;
+            kind: components["schemas"]["SpanKind"];
+            /** Name */
+            name: string;
+            status: components["schemas"]["SpanStatus"];
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Ended At */
+            ended_at: string | null;
+            /** Error Code */
+            error_code: string | null;
+            /** Error Message */
+            error_message: string | null;
+            /** Input Tokens */
+            input_tokens: number | null;
+            /** Output Tokens */
+            output_tokens: number | null;
+            /** Cost Usd */
+            cost_usd: string | null;
+            /** Cost Unknown */
+            cost_unknown: boolean;
+            /** Attributes */
+            attributes: {
+                [key: string]: unknown;
+            };
+            /** Agent Run Id */
+            agent_run_id: string | null;
+            /** Approval Id */
+            approval_id: string | null;
+            /** Input */
+            input: unknown;
+            /** Output */
+            output: unknown;
+            /** Content Hidden */
+            content_hidden: boolean;
+        };
+        /**
+         * SpanKind
+         * @enum {string}
+         */
+        SpanKind: "workflow" | "agent" | "step" | "model" | "tool" | "mcp" | "retrieval" | "embedding" | "memory" | "approval" | "lost";
+        /** SpanOut */
+        SpanOut: {
+            /** Id */
+            id: string;
+            /** Parent Id */
+            parent_id: string | null;
+            /** Depth */
+            depth: number;
+            kind: components["schemas"]["SpanKind"];
+            /** Name */
+            name: string;
+            status: components["schemas"]["SpanStatus"];
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Ended At */
+            ended_at: string | null;
+            /** Error Code */
+            error_code: string | null;
+            /** Error Message */
+            error_message: string | null;
+            /** Input Tokens */
+            input_tokens: number | null;
+            /** Output Tokens */
+            output_tokens: number | null;
+            /** Cost Usd */
+            cost_usd: string | null;
+            /** Cost Unknown */
+            cost_unknown: boolean;
+            /** Attributes */
+            attributes: {
+                [key: string]: unknown;
+            };
+            /** Agent Run Id */
+            agent_run_id: string | null;
+            /** Approval Id */
+            approval_id: string | null;
+        };
+        /**
+         * SpanStatus
+         * @enum {string}
+         */
+        SpanStatus: "queued" | "running" | "waiting" | "ok" | "error" | "interrupted" | "cancelled" | "rejected" | "expired";
+        /** SpendOut */
+        SpendOut: {
+            /** Input Tokens */
+            input_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
+            /** Cost Usd */
+            cost_usd: string;
+            /** Unpriced */
+            unpriced: number;
+        };
         /** StartConfig */
         StartConfig: {
             /**
@@ -4683,6 +5023,151 @@ export interface components {
             parameters: {
                 [key: string]: unknown;
             };
+        };
+        /**
+         * TraceNamesOut
+         * @description What was used in the last 90 days, to choose from in a filter.
+         */
+        TraceNamesOut: {
+            /** Models */
+            models: string[];
+            /** Tools */
+            tools: string[];
+        };
+        /** TraceOut */
+        TraceOut: {
+            /** Trace Id */
+            trace_id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "agent" | "workflow";
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /**
+             * Resource Id
+             * Format: uuid
+             */
+            resource_id: string;
+            /** Name */
+            name: string;
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+            /** Version */
+            version: number;
+            status: components["schemas"]["RunStatus"];
+            /** Is Mock */
+            is_mock: boolean;
+            /** Input Preview */
+            input_preview: string;
+            /** Error Code */
+            error_code: string | null;
+            /** Error Message */
+            error_message: string | null;
+            /** Output Hidden */
+            output_hidden: boolean;
+            /** Duration Ms */
+            duration_ms: number | null;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
+            /** Cost Usd */
+            cost_usd: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Started At */
+            started_at: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** Spans */
+            spans: components["schemas"]["SpanOut"][];
+            /** Truncated */
+            truncated: boolean;
+        };
+        /** TracePageOut */
+        TracePageOut: {
+            /** Items */
+            items: components["schemas"]["TraceSummaryOut"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** TraceSummaryOut */
+        TraceSummaryOut: {
+            /** Trace Id */
+            trace_id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "agent" | "workflow";
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /**
+             * Resource Id
+             * Format: uuid
+             */
+            resource_id: string;
+            /** Name */
+            name: string;
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+            /** Version */
+            version: number;
+            status: components["schemas"]["RunStatus"];
+            /** Is Mock */
+            is_mock: boolean;
+            /** Input Preview */
+            input_preview: string;
+            /** Error Code */
+            error_code: string | null;
+            /** Error Message */
+            error_message: string | null;
+            /** Output Hidden */
+            output_hidden: boolean;
+            /** Duration Ms */
+            duration_ms: number | null;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
+            /** Cost Usd */
+            cost_usd: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Started At */
+            started_at: string | null;
+            /** Finished At */
+            finished_at: string | null;
         };
         /** TransformConfig */
         TransformConfig: {
@@ -9757,6 +10242,293 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_traces_api_v1_observability_traces_get: {
+        parameters: {
+            query?: {
+                since?: string | null;
+                until?: string | null;
+                project_id?: string | null;
+                agent_id?: string | null;
+                agent_version_id?: string | null;
+                workflow_id?: string | null;
+                workflow_version_id?: string | null;
+                status?: components["schemas"]["RunStatus"] | null;
+                error_code?: components["schemas"]["Name"] | null;
+                model?: components["schemas"]["Name"] | null;
+                tool?: components["schemas"]["Name"] | null;
+                min_duration_ms?: number | null;
+                min_cost_usd?: number | string | null;
+                text?: string | null;
+                mock?: boolean | null;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header: {
+                "x-organization-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TracePageOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_trace_api_v1_observability_traces__trace_id__get: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-organization-id": string;
+            };
+            path: {
+                trace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TraceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_span_api_v1_observability_traces__trace_id__spans__span_id__get: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-organization-id": string;
+            };
+            path: {
+                trace_id: string;
+                span_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpanDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_analytics_api_v1_observability_analytics_get: {
+        parameters: {
+            query?: {
+                days?: number;
+                /** @description IANA time zone that decides where each day starts. */
+                timezone?: string;
+                project_id?: string | null;
+                mock?: boolean | null;
+            };
+            header: {
+                "x-organization-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalyticsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_errors_api_v1_observability_errors_get: {
+        parameters: {
+            query?: {
+                days?: number;
+                /** @description IANA time zone that decides where each day starts. */
+                timezone?: string;
+                project_id?: string | null;
+                mock?: boolean | null;
+            };
+            header: {
+                "x-organization-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorGroupOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_names_api_v1_observability_names_get: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-organization-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TraceNamesOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_retention_api_v1_observability_retention_get: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-organization-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetentionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_retention_api_v1_observability_retention_put: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-organization-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetentionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetentionOut"];
+                };
             };
             /** @description Validation Error */
             422: {
