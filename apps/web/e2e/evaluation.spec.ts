@@ -47,10 +47,10 @@ async function start(page: Page) {
   await call("POST", `/agents/${agent.id}/versions`, {
     config: { ...config, system_prompt: "Answer in detail." },
   });
-  return { errors };
+  return { errors, call, project };
 }
 
-test("import a dataset, run an experiment and compare two versions", async ({ page }) => {
+test("import a dataset, edit it and create an evaluator", async ({ page }) => {
   const { errors } = await start(page);
   const dialog = page.getByRole("dialog");
   await page.reload();
@@ -84,17 +84,40 @@ test("import a dataset, run an experiment and compare two versions", async ({ pa
   await page.getByRole("option", { name: "Contains" }).click();
   await dialog.getByRole("button", { name: "Create evaluator" }).click();
   await expect(page.getByRole("list", { name: "Evaluators" })).toContainText("Contains");
+  expect(errors).toEqual([]);
+});
 
-  await page.getByRole("tab", { name: "Experiments" }).click();
+test("run an experiment, rate the answers and compare two versions", async ({ page }) => {
+  const { errors, call, project } = await start(page);
+  const dialog = page.getByRole("dialog");
+  const dataset = await call("POST", "/datasets", {
+    project_id: project.id,
+    name: "Common questions",
+  });
+  await call("POST", `/datasets/${dataset.id}/versions`, {
+    base_version: 1,
+    examples: [
+      { input: "How long do refunds take?", expected_output: "How long do refunds take?" },
+      { input: "Where can I park?", expected_output: "Behind the building" },
+      { input: "=1+1", expected_output: "=1+1" },
+    ],
+  });
+  await call("POST", "/evaluators", {
+    project_id: project.id,
+    name: "Contains",
+    config: { type: "contains" },
+  });
+
+  await page.goto("/evaluation");
   await page.getByRole("button", { name: "Start experiment" }).click();
   await dialog.getByLabel("Name").fill("Prompt test");
   await dialog.getByLabel("Dataset").click();
   await page.getByRole("option", { name: /Common questions v2/ }).click();
   await dialog.getByRole("button", { name: "Add another version" }).click();
   for (const number of [1, 2]) {
-    await dialog.getByLabel(`Agent ${number}`).click();
+    await dialog.getByRole("combobox", { name: `Agent ${number}` }).click();
     await page.getByRole("option", { name: "Support agent" }).click();
-    await dialog.getByLabel(`Version ${number}`).click();
+    await dialog.getByRole("combobox", { name: `Version ${number}` }).click();
     await page.getByRole("option", { name: `v${number}` }).click();
   }
   await dialog.getByRole("checkbox", { name: "Contains" }).click();
@@ -125,7 +148,7 @@ test("import a dataset, run an experiment and compare two versions", async ({ pa
 
   await page.getByRole("link", { name: "Rate the answers" }).click();
   await expect(page.getByText("5 answers to rate")).toBeVisible();
-  await page.getByText("Good", { exact: true }).click();
+  await page.getByText("Good").click();
   await page.getByRole("button", { name: "Save rating" }).click();
   await expect(page.getByText("4 answers to rate")).toBeVisible();
 
