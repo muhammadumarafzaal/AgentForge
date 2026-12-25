@@ -51,7 +51,7 @@ test("register an MCP server, review a tool, run it from an agent and notice a c
   await expect(trial.getByText("Succeeded")).toBeVisible();
   await expect(trial.getByText(/Order A-100: shipped/)).toBeVisible();
 
-  await tool.getByLabel("When an agent calls it").click();
+  await tool.getByLabel("When an agent or workflow calls it").click();
   await page.getByRole("option", { name: "Runs without asking" }).click();
   await tool.getByRole("button", { name: "Enable tool" }).click();
   await expect(tool.getByText("Enabled", { exact: true })).toBeVisible();
