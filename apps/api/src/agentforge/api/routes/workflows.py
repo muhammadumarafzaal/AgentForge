@@ -23,12 +23,14 @@ from agentforge.api.workflow_schemas import (
 from agentforge.core.errors import AppError, Conflict, NotFound, Unprocessable
 from agentforge.core.permissions import Permission
 from agentforge.execution.config import AgentConfig
-from agentforge.models import Agent, AgentVersion, Project, Workflow, WorkflowVersion
+from agentforge.execution.mcp.calls import usable_tools
+from agentforge.gateway.types import ToolSpec
+from agentforge.models import Agent, AgentVersion, McpTool, Project, Workflow, WorkflowVersion
 from agentforge.services.access import get_project, visible_projects
 from agentforge.services.audit import record_audit
-from agentforge.workflows.definition import AgentNode, LlmNode, WorkflowDefinition
+from agentforge.workflows.definition import AgentNode, LlmNode, McpToolNode, WorkflowDefinition
 from agentforge.workflows.nodes import HANDLERS
-from agentforge.workflows.validation import Problem, validate
+from agentforge.workflows.validation import Problem, check_mcp_arguments, validate
 
 router = APIRouter(tags=["workflows"])
 
@@ -108,6 +110,22 @@ async def check_resources(
                         field="config.model",
                     )
                 )
+        elif isinstance(node, McpToolNode):
+            tool = await ctx.session.scalar(
+                usable_tools(ctx.org_id, project_id).where(McpTool.id == node.config.tool_id)
+            )
+            if tool is None:
+                problems.append(
+                    Problem(
+                        code="unknown_tool",
+                        message="This MCP tool is not enabled for the workflow's project.",
+                        node_id=node.id,
+                        field="config.tool_id",
+                    )
+                )
+            else:
+                spec = ToolSpec(tool.model_name, tool.description, tool.input_schema)
+                problems += check_mcp_arguments(node, spec)
     return problems
 
 

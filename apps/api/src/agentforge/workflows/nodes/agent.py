@@ -38,7 +38,7 @@ class AgentHandler(NodeHandler[AgentNode]):
     def resolve(self, node: AgentNode, scope: Scope) -> dict[str, Any]:
         return {"input": render(node.config.input, scope)}
 
-    def action(self, node: AgentNode, inputs: dict[str, Any]) -> Action:
+    async def action(self, run: RunContext, node: AgentNode, inputs: dict[str, Any]) -> Action:
         version = str(node.config.agent_version_id)
         details = {"agent": node.name, "agent_version_id": version, "input": inputs["input"]}
         return describe(f"Run the agent {node.name}", details)

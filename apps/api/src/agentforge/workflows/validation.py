@@ -3,12 +3,14 @@
 from collections import Counter
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from typing import Any
 
 from jsonschema import Draft202012Validator
 from pydantic import BaseModel, Field, JsonValue, TypeAdapter, ValidationError
 
 from agentforge.execution.config import Strict
-from agentforge.execution.tools import BUILTIN_TOOLS
+from agentforge.execution.tools import BUILTIN_TOOLS, ToolError, validate_arguments
+from agentforge.gateway.types import ToolSpec
 from agentforge.workflows.definition import (
     MAX_EDGES,
     MAX_NODES,
@@ -493,6 +495,38 @@ def _duplicates(names: Sequence[str]) -> list[str]:
     return [name for name, count in Counter(names).items() if count > 1]
 
 
+def _check_required(
+    node_id: str, schema: dict[str, Any], arguments: dict[str, JsonValue]
+) -> Iterator[Problem]:
+    for name in schema.get("required", []):
+        if name not in arguments:
+            yield Problem(
+                code="invalid_config",
+                message=f"The argument {name} is required.",
+                node_id=node_id,
+                field=f"config.arguments.{name}",
+            )
+
+
+def check_mcp_arguments(node: McpToolNode, spec: ToolSpec) -> list[Problem]:
+    """Check what is known before the run. The whole of it is checked again before every call."""
+    arguments = node.config.arguments
+    problems = list(_check_required(node.id, spec.parameters, arguments))
+    if not problems and all(_is_literal(value) for value in arguments.values()):
+        try:
+            validate_arguments(spec, arguments)
+        except ToolError as error:
+            problems.append(
+                Problem(
+                    code="invalid_config",
+                    message=str(error),
+                    node_id=node.id,
+                    field="config.arguments",
+                )
+            )
+    return problems
+
+
 def _check_tool(node: ToolNode) -> Iterator[Problem]:
     tool = BUILTIN_TOOLS.get(node.config.tool)
     if tool is None:
@@ -505,14 +539,7 @@ def _check_tool(node: ToolNode) -> Iterator[Problem]:
         return
     schema = tool.spec.parameters
     arguments = node.config.arguments
-    for name in schema.get("required", []):
-        if name not in arguments:
-            yield Problem(
-                code="invalid_config",
-                message=f"The argument {name} is required.",
-                node_id=node.id,
-                field=f"config.arguments.{name}",
-            )
+    yield from _check_required(node.id, schema, arguments)
     for name, value in arguments.items():
         field = f"config.arguments.{name}"
         if name not in schema["properties"]:

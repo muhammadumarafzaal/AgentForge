@@ -68,8 +68,7 @@ class ToolNodeConfig(Strict):
 
 
 class McpToolNodeConfig(Strict):
-    server_id: UUID
-    tool: Annotated[str, StringConstraints(min_length=1, max_length=200)]
+    tool_id: UUID
     arguments: dict[str, JsonValue] = {}
 
 

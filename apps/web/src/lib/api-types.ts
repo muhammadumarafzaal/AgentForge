@@ -1936,12 +1936,10 @@ export interface components {
         /** McpToolNodeConfig */
         McpToolNodeConfig: {
             /**
-             * Server Id
+             * Tool Id
              * Format: uuid
              */
-            server_id: string;
-            /** Tool */
-            tool: string;
+            tool_id: string;
             /**
              * Arguments
              * @default {}

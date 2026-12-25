@@ -257,14 +257,10 @@ def test_parallel_branches_cannot_read_each_other():
 def test_planned_node_types_are_reported_as_not_available():
     definition = chain(
         start("q"),
-        node("mcp_tool", server_id=str(uuid4()), tool="search", arguments={"q": "{{ input.q }}"}),
         node("retriever", knowledge_base_id=str(uuid4()), query="{{ input.q }}"),
     )
     _, found = validate(definition, HANDLERS.keys())
-    assert {(p.code, p.node_id) for p in found} == {
-        ("not_available", "mcp_tool"),
-        ("not_available", "retriever"),
-    }
+    assert {(p.code, p.node_id) for p in found} == {("not_available", "retriever")}
     assert "not available yet" in found[0].message
 
 

@@ -26,7 +26,7 @@ class ApprovalHandler(NodeHandler[ApprovalNode]):
 
     async def run(self, ctx: NodeContext, node: ApprovalNode, inputs: dict[str, Any]) -> NodeResult:
         try:
-            following = ctx.next_action("approved")
+            following = await ctx.next_action("approved")
             details: dict[str, Any] = {"message": inputs["message"]}
             if following:
                 details["next"] = following.details

@@ -61,7 +61,7 @@ class NodeContext:
     # Set when a person approved exactly the action this node is about to take.
     approved_digest: str | None
     # The action the node after this one will take on an outcome, if it has side effects.
-    next_action: Callable[[str], Action | None]
+    next_action: Callable[[str], Awaitable[Action | None]]
     # Returns the settled approval of this node. Raises NodeWaiting while there is none.
     decision: Decision
 
@@ -75,7 +75,7 @@ class NodeHandler[N: BaseNode]:
         """Fill in the templates. The result is recorded and passed to `run`."""
         return {}
 
-    def action(self, node: N, inputs: dict[str, Any]) -> Action:
+    async def action(self, run: RunContext, node: N, inputs: dict[str, Any]) -> Action:
         """The exact action a reviewer sees. Only for nodes that act."""
         raise NotImplementedError
 

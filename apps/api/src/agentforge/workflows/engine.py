@@ -97,8 +97,12 @@ class NodeRunner:
             if unresolved:
                 raise unresolved
             approved = visit.approved_digest
-            if approved and handler.action(node, inputs).digest != approved:
-                raise NodeFailed("approval_mismatch", "The action differs from the approved one.")
+            if approved:
+                action = await handler.action(self._run, node, inputs)
+                if action.digest != approved:
+                    raise NodeFailed(
+                        "approval_mismatch", "The action differs from the approved one."
+                    )
             async with asyncio.timeout(node.timeout_seconds):
                 result = await handler.run(context, node, inputs)
             if len(json.dumps(result.output)) > _MAX_OUTPUT:
@@ -133,14 +137,16 @@ class NodeRunner:
         await journal.fail(node, execution_id, status, failure)
         raise failure
 
-    def _next_action(self, visit: Visit, branch: str) -> Action | None:
+    async def _next_action(self, visit: Visit, branch: str) -> Action | None:
         """What the node behind an outcome will do, given everything that is known now."""
         for edge in self._graph.outgoing(visit.node.id):
             if edge.branch == branch:
                 target = self._graph.nodes[edge.target]
                 handler = HANDLERS[target.type]
                 if handler.acts:
-                    return handler.action(target, handler.resolve(target, visit.scope))
+                    return await handler.action(
+                        self._run, target, handler.resolve(target, visit.scope)
+                    )
         return None
 
     def _decision(self, node: BaseNode, execution_id: UUID) -> Decision:
