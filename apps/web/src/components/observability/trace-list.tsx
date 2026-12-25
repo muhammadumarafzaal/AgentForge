@@ -34,7 +34,7 @@ function TraceTable({ traces }: { traces: TraceSummary[] }) {
             <TableHead>Input</TableHead>
             <TableHead>Agent or workflow</TableHead>
             <TableHead>Status</TableHead>
-            <TableHead className="text-right">Duration</TableHead>
+            <TableHead className="text-right">Active time</TableHead>
             <TableHead className="text-right">Tokens</TableHead>
             <TableHead className="text-right">Cost</TableHead>
             <TableHead className="text-right">Started</TableHead>

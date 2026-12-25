@@ -12,6 +12,7 @@ import { ErrorState, ListSkeleton, PageHeader } from "@/components/states";
 import { buttonVariants } from "@/components/ui/button";
 import { formatCost, formatDate, formatDuration, formatNumber } from "@/lib/format";
 import { useTrace, type Trace } from "@/lib/observability";
+import { cn } from "cn";
 
 const link = "underline underline-offset-4 hover:text-foreground";
 
@@ -41,7 +42,7 @@ function TraceView({ trace, now }: { trace: Trace; now: number }) {
   const owner = `/${agent ? "agents" : "workflows"}/${trace.resource_id}`;
   const facts: [string, ReactNode][] = [
     ["Status", <StatusLabel key="status" status={trace.status} />],
-    ["Duration", formatDuration(trace.duration_ms)],
+    ["Active time", formatDuration(trace.duration_ms)],
     ["Tokens", `${formatNumber(trace.input_tokens)} in, ${formatNumber(trace.output_tokens)} out`],
     ["Cost", trace.finished_at ? formatCost(trace.cost_usd) : "–"],
     ["Operations", formatNumber(trace.spans.length)],
@@ -88,13 +89,13 @@ function TraceView({ trace, now }: { trace: Trace; now: number }) {
                   ? `agent_id=${trace.resource_id}&agent_version_id=${trace.version_id}`
                   : `workflow_id=${trace.resource_id}&workflow_version_id=${trace.version_id}`
               }`}
-              className={buttonVariants({ variant: "outline" })}
+              className={cn(buttonVariants({ variant: "outline" }))}
             >
               Traces of this version
             </Link>
             <Link
               href={agent ? `/runs/${trace.run_id}` : `/workflows/runs/${trace.run_id}`}
-              className={buttonVariants({ variant: "outline" })}
+              className={cn(buttonVariants({ variant: "outline" }))}
             >
               Open run
             </Link>

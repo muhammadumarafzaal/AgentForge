@@ -30,7 +30,7 @@ async function createAgent(page: Page) {
       tools: ["calculator"],
     },
   });
-  return `/agents/${agent.id}`;
+  return `/agents/${agent.id}?tab=test`;
 }
 
 test("run an agent, find its trace, look at the tool call and at the statistics", async ({
@@ -42,13 +42,13 @@ test("run an agent, find its trace, look at the tool call and at the statistics"
 
   await page.goto(agentUrl);
   const response = page.getByRole("region", { name: "Response" });
-  for (const message of [
-    '/tool calculator {"expression": "6 * 7"}',
-    '/tool calculator {"expression": "1 / 0"}',
-  ]) {
-    await page.getByLabel("Message").fill(message);
+  for (const [expression, answer] of [
+    ["6 * 7", /returned: 42/],
+    ["1 / 0", /returned: .*zero/],
+  ] as const) {
+    await page.getByLabel("Message").fill(`/tool calculator {"expression": "${expression}"}`);
     await page.getByRole("button", { name: "Run v1" }).click();
-    await expect(response.getByText(/Tool calculator returned/)).toBeVisible();
+    await expect(response.getByText(answer)).toBeVisible();
     await expect(response.getByText("Succeeded").first()).toBeVisible();
   }
 
@@ -61,12 +61,14 @@ test("run an agent, find its trace, look at the tool call and at the statistics"
   await expect(rows).toHaveCount(1);
   await page.getByRole("link", { name: /6 \* 7/ }).click();
 
-  await expect(page.getByRole("heading", { name: /Calculator helper/ })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /Calculator helper/ })).toBeVisible();
   const tree = page.getByRole("tree", { name: "Operations" });
-  await expect(tree.getByRole("treeitem")).toHaveCount(4);
+  await expect(tree.getByRole("treeitem")).toHaveCount(5);
   const detail = page.getByRole("region", { name: "Selected operation" });
   // The keyboard alone gets from the run to the tool call.
   await tree.getByRole("treeitem", { name: /Agent run/ }).focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(detail.getByRole("heading", { name: "Load conversation" })).toBeVisible();
   await page.keyboard.press("ArrowDown");
   await expect(detail.getByText("Model call", { exact: true })).toBeVisible();
   await page.keyboard.press("ArrowDown");
@@ -82,7 +84,7 @@ test("run an agent, find its trace, look at the tool call and at the statistics"
   await page.keyboard.press("ArrowLeft");
   await expect(tree.getByRole("treeitem")).toHaveCount(1);
   await page.keyboard.press("ArrowRight");
-  await expect(tree.getByRole("treeitem")).toHaveCount(4);
+  await expect(tree.getByRole("treeitem")).toHaveCount(5);
   await page.getByRole("link", { name: "Open run" }).click();
   await expect(page.getByRole("heading", { name: "Timeline" })).toBeVisible();
   await page.getByRole("link", { name: /^Trace / }).click();
@@ -99,11 +101,15 @@ test("run an agent, find its trace, look at the tool call and at the statistics"
   await problem.getByRole("link", { name: "All with this code" }).click();
   await expect(rows).toHaveCount(1);
   await expect(page.getByRole("textbox", { name: "Error code" })).toHaveValue("tool_failed");
+  expect(errors).toEqual([]);
+});
 
+test("choose how long runs are kept", async ({ page }) => {
+  await createAgent(page);
+  await page.goto("/observability");
   await page.getByRole("button", { name: "Set retention" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Days").fill("30");
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Finished runs are kept for 30 days.")).toBeVisible();
-  expect(errors).toEqual([]);
 });

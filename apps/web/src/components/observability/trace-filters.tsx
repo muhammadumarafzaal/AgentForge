@@ -37,6 +37,9 @@ export const MODES = [
 /** Filters that are always in view. The others are behind a button. */
 const BASIC: FilterName[] = ["text", "status"];
 
+/** An empty value would show the placeholder instead of the option. */
+const ANY = "any";
+
 export function Choice({
   label,
   any,
@@ -58,10 +61,10 @@ export function Choice({
     <Picker
       aria-label={label}
       className={className}
-      value={value ?? ""}
-      onChange={(next) => onChange(next || null)}
+      value={value ?? ANY}
+      onChange={(next) => onChange(next === ANY ? null : next)}
       options={[
-        { value: "", label: any },
+        { value: ANY, label: any },
         ...options,
         // For example a model that has not been used lately, from a link.
         ...(known ? [] : [{ value, label: value }]),
@@ -232,7 +235,7 @@ export function TraceFilters({ params, change }: { params: URLSearchParams; chan
         <div
           key={`more-${cleared}`}
           id="more-filters"
-          className="grid gap-3 rounded-lg border bg-card p-4 sm:grid-cols-2 lg:grid-cols-4"
+          className="grid items-end gap-3 rounded-lg border bg-card p-4 sm:grid-cols-2 lg:grid-cols-4"
         >
           <Choice
             label="Project"
@@ -304,7 +307,7 @@ export function TraceFilters({ params, change }: { params: URLSearchParams; chan
               />
             )}
           </Labelled>
-          <Labelled label="At least this long (seconds)">
+          <Labelled label="Active for at least (seconds)">
             {(id) => (
               <Typed
                 id={id}
@@ -325,7 +328,7 @@ export function TraceFilters({ params, change }: { params: URLSearchParams; chan
               />
             )}
           </Labelled>
-          <Labelled label="At least this cost (US dollars)">
+          <Labelled label="Cost of at least (US dollars)">
             {(id) => (
               <Typed
                 id={id}

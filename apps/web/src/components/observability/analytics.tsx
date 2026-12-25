@@ -26,7 +26,7 @@ import {
 
 function Stat({ label, value, note }: { label: string; value: string; note: ReactNode }) {
   return (
-    <div className="bg-card px-4 py-3">
+    <div className="bg-card px-4 py-3 last:col-span-2 lg:last:col-span-1">
       <dt className="text-xs text-muted-foreground">{label}</dt>
       <dd className="mt-1 text-lg font-semibold tabular-nums">{value}</dd>
       <dd className="text-xs text-muted-foreground">{note}</dd>

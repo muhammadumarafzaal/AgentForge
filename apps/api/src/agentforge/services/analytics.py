@@ -27,6 +27,7 @@ from sqlalchemy import (
     literal,
     or_,
     select,
+    tuple_,
     union_all,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, aggregate_order_by
@@ -284,6 +285,15 @@ def _tool_calls(window: Window) -> Subquery:
     return union_all(by_agent, cut_off, by_step).subquery()
 
 
+async def _with_total(
+    session: AsyncSession, day: ColumnElement[date], columns: list[ColumnElement[Any]]
+) -> dict[date | None, tuple[Any, ...]]:
+    """The columns for each day that has any rows, and under None for all of them together."""
+    sets = func.grouping_sets(tuple_(), tuple_(day))
+    rows = await session.execute(select(day, *columns).group_by(sets))
+    return {row[0]: tuple(row)[1:] for row in rows}
+
+
 async def daily(session: AsyncSession, window: Window, today: date) -> tuple[Totals, list[Day]]:
     """The whole window, and each of its days."""
     runs, calls = _runs(window).c, _model_calls(window).c
@@ -300,16 +310,8 @@ async def daily(session: AsyncSession, window: Window, today: date) -> tuple[Tot
         func.count().filter(calls.unpriced),
     ]
     run_day, call_day = window.day(runs.created_at), window.day(calls.created_at)
-    all_runs: tuple[Any, ...] = tuple((await session.execute(select(*ended))).one())
-    all_calls: tuple[Any, ...] = tuple((await session.execute(select(*spent))).one())
-    runs_by_day: dict[date, tuple[Any, ...]] = {
-        row[0]: tuple(row)[1:]
-        for row in await session.execute(select(run_day, *ended).group_by(run_day))
-    }
-    calls_by_day: dict[date, tuple[Any, ...]] = {
-        row[0]: tuple(row)[1:]
-        for row in await session.execute(select(call_day, *spent).group_by(call_day))
-    }
+    runs_by_day = await _with_total(session, run_day, ended)
+    calls_by_day = await _with_total(session, call_day, spent)
     lost = await session.scalar(
         _of_runs(
             select(func.coalesce(func.sum(Span.attributes["count"].as_integer()), 0)).select_from(
@@ -326,9 +328,9 @@ async def daily(session: AsyncSession, window: Window, today: date) -> tuple[Tot
         succeeded, failed, other, percentiles = runs_by_day.get(day, (0, 0, 0, None))
         spend = Spend(*calls_by_day.get(day, (0, 0, Decimal(0), 0)))
         days.append(Day(day, succeeded, failed, other, _latency(percentiles), spend))
-    succeeded, failed, other, percentiles = all_runs
-    latency = _latency(percentiles)
-    return Totals(succeeded, failed, other, latency, Spend(*all_calls), lost or 0), days
+    succeeded, failed, other, percentiles = runs_by_day[None]
+    spend = Spend(*calls_by_day[None])
+    return Totals(succeeded, failed, other, _latency(percentiles), spend, lost or 0), days
 
 
 async def by_agent(session: AsyncSession, window: Window) -> list[Group]:
