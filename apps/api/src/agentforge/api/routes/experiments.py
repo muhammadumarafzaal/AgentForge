@@ -430,7 +430,13 @@ async def start_experiment(body: ExperimentIn, ctx: WriteCtx) -> ExperimentOut:
         for variant in variants
         for example_id in example_ids
     )
-    audit(ctx, "experiment.started", experiment.id, name=body.name, runs=len(example_ids))
+    audit(
+        ctx,
+        "experiment.started",
+        experiment.id,
+        name=body.name,
+        runs=len(variants) * len(example_ids),
+    )
     await ctx.session.commit()
     await _enqueue(ctx, experiment)
     await ctx.session.refresh(experiment)
