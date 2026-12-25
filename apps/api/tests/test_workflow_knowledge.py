@@ -173,3 +173,22 @@ async def test_a_public_run_hides_nothing(owner, join):
     assert "42" in json.dumps(seen["node_executions"])
     [request] = await pending(member)
     assert request["title"] == "Go on?"
+
+
+async def test_a_private_run_hides_only_itself(owner, join, private_flow):
+    member = await join(owner, "developer")
+    private = await execute(owner, private_flow(), {"q": "salary"})
+    helper, _ = await create_agent(owner, name="Greeter")
+    greet = node("agent", agent_version_id=helper["latest_version_id"], input="Hello")
+    flow = await save(owner, chain(start(), greet), name="Greeting")
+    public = await advance(owner, await begin(owner, flow))
+
+    listed = (await member.client.get("/workflow-runs")).json()["items"]
+    assert {r["id"]: r["output_hidden"] for r in listed} == {
+        private["id"]: True,
+        public["id"]: False,
+    }
+    for run, hidden in ((private, True), (public, False)):
+        [agent_run_id] = [e["agent_run_id"] for e in run["node_executions"] if e["agent_run_id"]]
+        seen = await member.client.get(f"/agent-runs/{agent_run_id}")
+        assert (seen.status_code, seen.json()["output_hidden"]) == (200, hidden), seen.text
