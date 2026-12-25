@@ -5,8 +5,9 @@
 | API | pytest, HTTPX | `apps/api/tests` | PostgreSQL, Redis |
 | Web units | Vitest | `apps/web/tests` | nothing |
 | Browser | Playwright | `apps/web/e2e` | the whole application |
+| Load | Locust | `loadtest` | the API and a worker, not part of CI |
 
-CI runs all three on every push to `main` and to branches named `ci/...`. The browser tests run there against
+CI runs the first three on every push to `main` and to branches named `ci/...`. The browser tests run there against
 the container images, followed by a backup and a restore of the database. On a small computer, pushing to a
 `ci/...` branch is faster than running everything locally.
 
@@ -53,6 +54,27 @@ application runs in containers, use `http://host.docker.internal:11434` and add 
 `OLLAMA_ALLOWED_HOSTS`.
 
 `accessibility.spec.ts` checks every page with axe, in the dark and the light theme. Add new pages to its list.
+
+## Load test
+
+```bash
+uvx --from locust locust -f loadtest/locustfile.py --headless --host http://127.0.0.1:8000 -u 20 -r 10 -t 60s
+```
+
+It registers four organizations and leaves them there, so use a test installation. Three of four users look at the overview,
+runs, an agent and the usage page. The fourth calls a deployment and waits for the answer. Only the mock provider is
+used, so the numbers show what the platform adds, not how fast a model is.
+
+Measured on 25 December 2026 with one API process, one worker, PostgreSQL, Redis and Locust itself all on one laptop with
+two cores (Intel i7-7600U), for a minute each:
+
+| Users | Requests per second | Pages, median / 95 % | Call of a deployment, median / 95 % | Failed |
+| --- | --- | --- | --- | --- |
+| 20 | 8 | 50–120 ms / 360–580 ms | 0.7 s / 1.8 s | 0 of 494 |
+| 60 | 16 | 0.9–1.3 s / 1.5–2.2 s | 3.6 s / 5.6 s | 0 of 934 |
+
+With 60 users this machine was at its limit. No larger installation has been measured, nor how several API processes or
+workers share the load.
 
 ## Scenarios that must stay covered
 

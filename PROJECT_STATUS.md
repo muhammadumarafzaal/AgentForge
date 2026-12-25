@@ -64,6 +64,7 @@ Updated 2026-12-25.
 - Scanned documents are not read (no OCR), and results are not reranked by a model.
 - Storage on S3 was tested against a local stand-in only.
 - A person cannot delete their own account in the application.
+- The load test has only run on a laptop, where one API process reached its limit at about 16 requests per second.
 - Billing is not connected. Plans only set limits. Storage is not measured.
 - Deployments can be paused, not deleted. The form offers the first 100 agents or workflows of a project. A cancelled run sends no webhook.
 - Experiments use real tools. Calls of a judge are counted but not checked against the limits beforehand.
