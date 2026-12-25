@@ -9,6 +9,7 @@ import {
   starterDefinition,
   type NodeOf,
 } from "@/lib/workflow";
+import { coalesce } from "@/lib/workflow-queries";
 import {
   createStudio,
   isDirty,
@@ -201,4 +202,17 @@ describe("workflow definitions", () => {
     const fields = [field("a", "text"), field("b", "number"), field("c", "boolean"), field("d", "text")];
     expect(runInput(fields, { a: "1", b: "2.5" })).toEqual({ a: "1", b: 2.5, c: false });
   });
+});
+
+it("reloads a run once more after a burst of events, one request at a time", async () => {
+  const pending: (() => void)[] = [];
+  const reload = coalesce(() => new Promise<void>((resolve) => pending.push(resolve)));
+  const done = reload();
+  for (let event = 0; event < 10; event++) void reload();
+  expect(pending).toHaveLength(1);
+  pending[0]();
+  await expect.poll(() => pending.length).toBe(2);
+  pending[1]();
+  await done;
+  expect(pending).toHaveLength(2);
 });

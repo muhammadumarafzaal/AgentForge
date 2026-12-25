@@ -22,6 +22,28 @@ export const useWorkflowVersion = (id: string | undefined) =>
     placeholderData: (previous) => previous,
   });
 
+/**
+ * Run a task again for every request, but never twice at once: requests made while it runs share
+ * one more run. A replayed event log would otherwise reload its page once for each event.
+ */
+export function coalesce(task: () => Promise<unknown>): () => Promise<void> {
+  let wanted = false;
+  let running = false;
+  return async () => {
+    wanted = true;
+    if (running) return;
+    running = true;
+    try {
+      while (wanted) {
+        wanted = false;
+        await task();
+      }
+    } finally {
+      running = false;
+    }
+  };
+}
+
 /** A run, reloaded whenever its event stream reports something. */
 export function useWorkflowRun(id: string | null) {
   const queryClient = useQueryClient();
@@ -36,8 +58,12 @@ export function useWorkflowRun(id: string | null) {
   useEffect(() => {
     if (!id || !active) return;
     const abort = new AbortController();
+    const reload = coalesce(async () => {
+      if (!abort.signal.aborted)
+        await queryClient.invalidateQueries({ queryKey: ["workflow-runs", id] });
+    });
     void followEvents(`/workflow-runs/${id}/events`, abort.signal, (event) => {
-      void queryClient.invalidateQueries({ queryKey: ["workflow-runs", id] });
+      void reload();
       if (event.type === "approval.requested")
         void queryClient.invalidateQueries({ queryKey: ["approvals"] });
       if (event.type.startsWith("run."))
