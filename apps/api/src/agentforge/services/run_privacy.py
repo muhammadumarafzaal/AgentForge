@@ -32,7 +32,13 @@ def _workflow_read_private(
     """Whether any step of a workflow run did. Later steps receive the results of earlier ones, so
     all steps of a workflow run are treated alike."""
     step, agent_run = aliased(NodeExecution), aliased(AgentRun)
-    steps = select(step.id).where(step.run_id == workflow_run_id).scalar_subquery()
+    # SQLAlchemy finds the outer query by itself only one level up, and this is two levels down.
+    steps = (
+        select(step.id)
+        .where(step.run_id == workflow_run_id)
+        .correlate(WorkflowRun)
+        .scalar_subquery()
+    )
     searched = RetrievalLog.node_execution_id.in_(steps)
     by_agent = _found_unreadable(org_id, viewer_id, RetrievalLog.run_id == agent_run.id)
     return or_(
@@ -51,6 +57,7 @@ def output_hidden(org_id: UUID, viewer_id: UUID) -> ColumnElement[bool]:
     workflow_run_id = (
         select(NodeExecution.run_id)
         .where(NodeExecution.id == AgentRun.node_execution_id)
+        .correlate(AgentRun)
         .scalar_subquery()
     )
     in_workflow = and_(
