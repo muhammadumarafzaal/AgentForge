@@ -59,6 +59,20 @@ The worker has no HTTP endpoint and exits when it loses Redis, so run it with a 
 Back up PostgreSQL, the document storage and `CREDENTIAL_ENCRYPTION_KEY`, the key separately from the rest. Without
 the key, every stored credential and every waiting run is unreadable.
 
+For the Compose installation there are two scripts. CI runs both on every change and compares the result.
+
+```bash
+scripts/backup.sh backups/2026-12-25     # the application can keep running
+scripts/restore.sh backups/2026-12-25    # into a new installation with an empty database
+docker compose --profile app up -d --wait
+```
+
+Elsewhere, use `pg_dump -Fc` as the role that owns the tables, because the application role sees only one organization at
+a time. The application role has to exist before `pg_restore`. Save the documents after the database: a file too many
+does no harm, a missing one does. Redis needs no backup, but runs that were queued or in progress do not continue.
+
+The data of a deleted organization remains in older backups, so do not keep them longer than you promise your users.
+
 ## Stopping and upgrading
 
 The worker finishes or fails its current agent runs when it receives `SIGTERM`, and hands workflow runs over. Give it at

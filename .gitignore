@@ -29,3 +29,4 @@ playwright-report/
 .vscode/
 *.log
 /data/
+/backups/

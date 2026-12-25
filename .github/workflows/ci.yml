@@ -2,7 +2,8 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # A branch called ci/... gets the whole run without a pull request.
+    branches: [main, "ci/**"]
   pull_request:
 
 permissions:
@@ -98,6 +99,8 @@ jobs:
       - name: Browser tests
         working-directory: apps/web
         run: npm run test:e2e
+      - name: Restore a backup
+        run: scripts/check_restore.sh
       - name: Service logs
         if: failure()
         run: docker compose --profile app --profile demo logs --tail 200
