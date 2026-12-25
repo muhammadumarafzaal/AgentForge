@@ -1,9 +1,14 @@
+import csv
+import io
+import json
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends
-from sqlalchemy import func, select
+from fastapi import APIRouter, Depends, Query, Response
+from pydantic import AwareDatetime
+from sqlalchemy import Select, func, or_, select
 
 from agentforge.api.deps import OrgContext, PageDep, SessionDep, UserDep, require
 from agentforge.api.schemas import (
@@ -20,7 +25,7 @@ from agentforge.api.schemas import (
 )
 from agentforge.core.config import get_settings
 from agentforge.core.db import set_context
-from agentforge.core.errors import Conflict, Forbidden, NotFound
+from agentforge.core.errors import Conflict, Forbidden, NotFound, Unprocessable
 from agentforge.core.permissions import Permission, Role, can_assign
 from agentforge.core.redis import enforce_rate_limit
 from agentforge.core.security import hash_token, new_token
@@ -32,6 +37,7 @@ from agentforge.services.identity import create_organization
 router = APIRouter(prefix="/organizations", tags=["organizations"])
 
 INVITATION_TTL = timedelta(days=7)
+MAX_EXPORT = 10_000
 
 ReadCtx = Annotated[OrgContext, Depends(require(Permission.READ))]
 ManageCtx = Annotated[OrgContext, Depends(require(Permission.ORG_MANAGE))]
@@ -297,18 +303,48 @@ async def accept_invitation(
     return OrganizationOut.model_validate(await session.get_one(Organization, org_id))
 
 
-@router.get("/current/audit-logs")
-async def list_audit_logs(ctx: AuditCtx, page: PageDep) -> Page[AuditLogOut]:
-    scope = AuditLog.organization_id == ctx.org_id
-    total = await ctx.session.scalar(select(func.count()).select_from(AuditLog).where(scope))
-    rows = await ctx.session.execute(
+@dataclass(frozen=True)
+class AuditFilter:
+    # A whole action such as "agent.created", or the part before the dot.
+    action: Annotated[str | None, Query(max_length=80)] = None
+    actor_id: UUID | None = None
+    since: AwareDatetime | None = None
+    until: AwareDatetime | None = None
+
+
+FilterDep = Annotated[AuditFilter, Depends()]
+
+
+def _audit_entries(ctx: OrgContext, wanted: AuditFilter) -> Select[AuditLog, str | None]:
+    query = (
         select(AuditLog, User.name)
         .outerjoin(User, User.id == AuditLog.actor_id)
-        .where(scope)
+        .where(AuditLog.organization_id == ctx.org_id)
         .order_by(AuditLog.created_at.desc(), AuditLog.id)
-        .limit(page.limit)
-        .offset(page.offset)
     )
+    if wanted.action:
+        query = query.where(
+            or_(
+                AuditLog.action == wanted.action,
+                AuditLog.action.startswith(f"{wanted.action}.", autoescape=True),
+            )
+        )
+    if wanted.actor_id:
+        query = query.where(AuditLog.actor_id == wanted.actor_id)
+    if wanted.since:
+        query = query.where(AuditLog.created_at >= wanted.since)
+    if wanted.until:
+        query = query.where(AuditLog.created_at < wanted.until)
+    return query
+
+
+@router.get("/current/audit-logs")
+async def list_audit_logs(ctx: AuditCtx, page: PageDep, wanted: FilterDep) -> Page[AuditLogOut]:
+    query = _audit_entries(ctx, wanted)
+    total = await ctx.session.scalar(
+        select(func.count()).select_from(query.with_only_columns(AuditLog.id).subquery())
+    )
+    rows = await ctx.session.execute(query.limit(page.limit).offset(page.offset))
     return Page(
         items=[
             AuditLogOut(
@@ -325,4 +361,51 @@ async def list_audit_logs(ctx: AuditCtx, page: PageDep) -> Page[AuditLogOut]:
         total=total or 0,
         limit=page.limit,
         offset=page.offset,
+    )
+
+
+def _csv_cell(value: object) -> str:
+    """Spreadsheets run a cell that looks like a formula, and people choose some of the values."""
+    text = "" if value is None else str(value)
+    return f"'{text}" if text.startswith(("=", "+", "-", "@", "\t", "\r")) else text
+
+
+@router.get("/current/audit-logs/export", response_class=Response)
+async def export_audit_logs(ctx: AuditCtx, wanted: FilterDep) -> Response:
+    """The filtered entries as CSV, newest first."""
+    await enforce_rate_limit("audit-export", str(ctx.org_id), limit=10, window_seconds=60)
+    query = _audit_entries(ctx, wanted).limit(MAX_EXPORT + 1)
+    entries = (await ctx.session.execute(query)).all()
+    if len(entries) > MAX_EXPORT:
+        raise Unprocessable(
+            f"An export holds at most {MAX_EXPORT:,} entries. Choose a shorter period.",
+            code="export_too_large",
+        )
+    record_audit(
+        ctx.session,
+        org_id=ctx.org_id,
+        actor_id=ctx.user.id,
+        action="audit_log.exported",
+        resource_type="organization",
+        resource_id=ctx.org_id,
+        entries=len(entries),
+    )
+    await ctx.session.commit()
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow(["time", "action", "actor", "resource_type", "resource_id", "details"])
+    for entry, actor in entries:
+        cells = (
+            entry.created_at.isoformat(),
+            entry.action,
+            actor,
+            entry.resource_type,
+            entry.resource_id,
+            json.dumps(entry.details, ensure_ascii=False),
+        )
+        writer.writerow([_csv_cell(cell) for cell in cells])
+    return Response(
+        buffer.getvalue(),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="audit-log.csv"'},
     )
