@@ -1,6 +1,7 @@
 import pytest
 
 from agentforge.execution import toolbox
+from agentforge.execution.queue import get_queue
 from agentforge.execution.tools import ToolError, run_builtin
 from agentforge.gateway.types import ToolSpec
 from tests.conftest import create_agent
@@ -60,9 +61,11 @@ async def test_a_tool_that_needs_approval_is_blocked_without_one(owner, monkeypa
     monkeypatch.setattr(toolbox, "SOURCES", (*toolbox.SOURCES, source))
     agent, _ = await create_agent(owner)
     run = await execute(owner, agent, ScriptedProvider(calls("refund", {}), says("Sorry")))
+    # The expiry of the request must not keep the burst worker of another test waiting.
+    await get_queue().delete("arq:queue")
     assert executed == []
-    assert run["tool_executions"][0]["status"] == "failed"
-    assert "needs an approval" in run["tool_executions"][0]["output"]
+    assert run["status"] == "waiting_approval"
+    assert run["tool_executions"] == []
 
 
 async def test_two_tools_with_one_name_fail_the_run(owner, monkeypatch):
