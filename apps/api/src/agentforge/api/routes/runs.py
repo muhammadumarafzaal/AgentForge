@@ -106,6 +106,7 @@ def summary(row: Row[AgentRun, str, int, bool]) -> RunSummaryOut:
         input_tokens=run.input_tokens,
         output_tokens=run.output_tokens,
         cost_usd=run.cost_usd,
+        experiment_id=run.experiment_id,
         created_at=run.created_at,
         started_at=run.started_at,
         finished_at=run.finished_at,
@@ -289,8 +290,10 @@ async def list_runs(
     agent_id: UUID | None = None,
     project_id: UUID | None = None,
     status: RunStatus | None = None,
+    experiment_id: UUID | None = None,
 ) -> Page[RunSummaryOut]:
-    query = visible_runs(ctx)
+    """Runs of experiments are listed only for a given experiment."""
+    query = visible_runs(ctx).where(AgentRun.experiment_id.is_not_distinct_from(experiment_id))
     if agent_id:
         query = query.where(AgentRun.agent_id == agent_id)
     if project_id:

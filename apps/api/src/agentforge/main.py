@@ -9,6 +9,9 @@ from agentforge.api.routes import (
     agents,
     approvals,
     auth,
+    datasets,
+    evaluators,
+    experiments,
     knowledge,
     mcp,
     memories,
@@ -69,6 +72,9 @@ def create_app() -> FastAPI:
         knowledge,
         memories,
         threads,
+        datasets,
+        evaluators,
+        experiments,
     ):
         api.include_router(module.router)
     app.include_router(api)
