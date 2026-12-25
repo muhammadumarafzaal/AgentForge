@@ -11,6 +11,7 @@ from arq import Retry, cron, func
 from arq.connections import RedisSettings
 from sqlalchemy import select, text
 
+from agentforge.assistants.executor import AssistantExecutor
 from agentforge.core.config import get_settings
 from agentforge.core.db import get_engine, session_scope
 from agentforge.core.logging import configure_logging
@@ -100,6 +101,12 @@ async def run_experiment(_ctx: dict[str, Any], org_id: str, experiment_id: str) 
     await ExperimentExecutor(UUID(org_id), UUID(experiment_id)).execute()
 
 
+async def run_assistant(_ctx: dict[str, Any], org_id: str, user_id: str, run_id: str) -> None:
+    structlog.contextvars.clear_contextvars()
+    structlog.contextvars.bind_contextvars(run_id=run_id)
+    await AssistantExecutor(UUID(org_id), UUID(user_id), UUID(run_id)).execute()
+
+
 async def purge_memories(_ctx: dict[str, Any]) -> None:
     async with session_scope() as session:
         purged = await session.scalar(text("SELECT purge_expired_memories()"))
@@ -129,6 +136,7 @@ class WorkerSettings:
         try_mcp_tool,
         ingest,
         run_experiment,
+        run_assistant,
         deliver_webhook,
     ]
     # arq declares the context as a keyword argument, which it never uses as one.
