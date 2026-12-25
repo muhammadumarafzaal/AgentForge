@@ -136,12 +136,20 @@ export function toConfig(form: ConfigForm, supports: { temperature: boolean; eff
 
 export type ConfigChange = { path: string; before: string; after: string };
 
+/** The database may return the keys of an object in another order than they were sent in. */
+const stable = (value: unknown) =>
+  JSON.stringify(value, (_, item: unknown) =>
+    typeof item === "object" && item !== null && !Array.isArray(item)
+      ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : item,
+  );
+
 const show = (value: unknown) =>
   value === null || value === undefined
     ? "Not set"
     : typeof value === "string"
       ? value || "Empty"
-      : JSON.stringify(value);
+      : stable(value);
 
 /** List the settings that differ between two configurations. */
 export function diffConfigs(before: unknown, after: unknown, path = ""): ConfigChange[] {
@@ -153,7 +161,7 @@ export function diffConfigs(before: unknown, after: unknown, path = ""): ConfigC
       diffConfigs(before[key], after[key], path ? `${path}.${key}` : key),
     );
   }
-  return JSON.stringify(before) === JSON.stringify(after)
+  return stable(before) === stable(after)
     ? []
     : [{ path, before: show(before), after: show(after) }];
 }

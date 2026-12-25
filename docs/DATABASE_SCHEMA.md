@@ -35,6 +35,15 @@ erDiagram
   projects ||--o{ approvals : project_id
   users o|--o{ approvals : requested_by
   workflow_runs o|--o{ approvals : workflow_run_id
+  assistant_runs ||--o{ assistant_proposals : run_id
+  users ||--o{ assistant_proposals : user_id
+  assistant_threads ||--o{ assistant_runs : thread_id
+  users ||--o{ assistant_runs : user_id
+  model_providers ||--o{ assistant_settings : provider_id
+  users o|--o{ assistant_settings : updated_by
+  users ||--o{ assistant_threads : user_id
+  assistant_runs ||--o{ assistant_tool_calls : run_id
+  users ||--o{ assistant_tool_calls : user_id
   users o|--o{ audit_logs : actor_id
   users ||--o{ auth_sessions : user_id
   workflow_runs ||--o{ checkpoint_blobs : run_id
@@ -95,6 +104,7 @@ erDiagram
   agent_runs o|--o{ memory_entries : source_run_id
   users o|--o{ memory_entries : user_id
   model_providers ||--o{ model_catalog : provider_id
+  assistant_runs o|--o{ model_invocations : assistant_run_id
   experiment_results o|--o{ model_invocations : experiment_result_id
   node_executions o|--o{ model_invocations : node_execution_id
   agent_runs o|--o{ model_invocations : run_id
@@ -227,6 +237,87 @@ erDiagram
 | decided_at | TIMESTAMP WITH TIME ZONE | yes |  |
 | comment | VARCHAR(1000) |  |  |
 | expires_at | TIMESTAMP WITH TIME ZONE |  |  |
+| organization_id | UUID |  | organizations |
+| id | UUID |  |  |
+| created_at | TIMESTAMP WITH TIME ZONE |  |  |
+
+### assistant_proposals
+
+| Column | Type | Null | References |
+| --- | --- | --- | --- |
+| run_id | UUID |  | assistant_runs |
+| user_id | UUID |  | users |
+| kind | VARCHAR(32) |  |  |
+| payload | BYTEA |  |  |
+| digest | VARCHAR(64) |  |  |
+| status | VARCHAR(32) |  |  |
+| expires_at | TIMESTAMP WITH TIME ZONE |  |  |
+| decided_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| resource_id | UUID | yes |  |
+| organization_id | UUID |  | organizations |
+| id | UUID |  |  |
+| created_at | TIMESTAMP WITH TIME ZONE |  |  |
+
+### assistant_runs
+
+| Column | Type | Null | References |
+| --- | --- | --- | --- |
+| thread_id | UUID |  | assistant_threads |
+| user_id | UUID |  | users |
+| status | VARCHAR(32) |  |  |
+| path | JSONB |  |  |
+| question | BYTEA |  |  |
+| answer | BYTEA | yes |  |
+| error_code | VARCHAR(60) | yes |  |
+| error_message | VARCHAR(1000) | yes |  |
+| used_restricted | BOOLEAN |  |  |
+| iterations | INTEGER |  |  |
+| input_tokens | INTEGER |  |  |
+| output_tokens | INTEGER |  |  |
+| cost_usd | NUMERIC(14, 8) | yes |  |
+| started_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| finished_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| organization_id | UUID |  | organizations |
+| id | UUID |  |  |
+| created_at | TIMESTAMP WITH TIME ZONE |  |  |
+
+### assistant_settings
+
+| Column | Type | Null | References |
+| --- | --- | --- | --- |
+| provider_id | UUID |  | model_providers |
+| model | VARCHAR(200) |  |  |
+| updated_by | UUID | yes | users |
+| organization_id | UUID |  | organizations |
+| updated_at | TIMESTAMP WITH TIME ZONE |  |  |
+| id | UUID |  |  |
+| created_at | TIMESTAMP WITH TIME ZONE |  |  |
+
+### assistant_threads
+
+| Column | Type | Null | References |
+| --- | --- | --- | --- |
+| user_id | UUID |  | users |
+| title | BYTEA |  |  |
+| organization_id | UUID |  | organizations |
+| updated_at | TIMESTAMP WITH TIME ZONE |  |  |
+| id | UUID |  |  |
+| created_at | TIMESTAMP WITH TIME ZONE |  |  |
+
+### assistant_tool_calls
+
+| Column | Type | Null | References |
+| --- | --- | --- | --- |
+| run_id | UUID |  | assistant_runs |
+| user_id | UUID |  | users |
+| assistant | VARCHAR(32) |  |  |
+| iteration | INTEGER |  |  |
+| call_id | VARCHAR(200) |  |  |
+| tool_name | VARCHAR(200) |  |  |
+| status | VARCHAR(32) |  |  |
+| content | BYTEA |  |  |
+| latency_ms | INTEGER |  |  |
+| started_at | TIMESTAMP WITH TIME ZONE |  |  |
 | organization_id | UUID |  | organizations |
 | id | UUID |  |  |
 | created_at | TIMESTAMP WITH TIME ZONE |  |  |
@@ -727,6 +818,7 @@ erDiagram
 | run_id | UUID | yes | agent_runs |
 | node_execution_id | UUID | yes | node_executions |
 | experiment_result_id | UUID | yes | experiment_results |
+| assistant_run_id | UUID | yes | assistant_runs |
 | provider_id | UUID |  |  |
 | provider_kind | VARCHAR(32) |  |  |
 | model | VARCHAR(200) |  |  |

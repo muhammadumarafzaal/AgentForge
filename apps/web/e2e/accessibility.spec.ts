@@ -108,6 +108,7 @@ async function prepare(page: Page): Promise<string[]> {
 
   return [
     "/",
+    "/assistant",
     "/projects",
     "/agents",
     "/agents/new",

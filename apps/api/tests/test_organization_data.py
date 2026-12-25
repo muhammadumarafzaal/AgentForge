@@ -141,7 +141,13 @@ async def test_every_table_is_exported_or_left_out_on_purpose():
         "retrieval_logs",
         "tool_executions",
         "webhook_deliveries",
+        # Conversations with the assistants belong to one person. Not even an owner sees others'.
+        "assistant_proposals",
+        "assistant_runs",
+        "assistant_threads",
+        "assistant_tool_calls",
         # Settings that mean nothing elsewhere.
+        "assistant_settings",
         "data_exports",
         "invitations",
         "mcp_tool_permissions",

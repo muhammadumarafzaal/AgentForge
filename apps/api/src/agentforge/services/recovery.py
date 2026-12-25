@@ -14,6 +14,7 @@ from sqlalchemy import text
 from agentforge.core.db import session_scope
 from agentforge.execution.queue import (
     enqueue_agent_resume,
+    enqueue_assistant,
     enqueue_experiment,
     enqueue_ingestion,
     enqueue_run,
@@ -55,10 +56,22 @@ async def requeue_stranded(idle: timedelta = IDLE) -> None:
             {"idle": idle},
         )
         found = list(rows)
+        answers = list(
+            await session.execute(
+                text("SELECT organization_id, user_id, id FROM stranded_assistant_runs(:idle)"),
+                {"idle": idle},
+            )
+        )
     for org_id, kind, item_id, part in found:
         try:
             await _requeue(org_id, kind, item_id, part)
         except Exception:
             log.exception("not_requeued", kind=kind, id=str(item_id))
-    if found:
-        log.warning("stranded_work", **Counter(row.kind for row in found))
+    for org_id, user_id, run_id in answers:
+        try:
+            await enqueue_assistant(org_id, user_id, run_id)
+        except Exception:
+            log.exception("not_requeued", kind="assistant_run", id=str(run_id))
+    if found or answers:
+        kinds = Counter(row.kind for row in found)
+        log.warning("stranded_work", **kinds, assistant_run=len(answers))

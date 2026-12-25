@@ -18,6 +18,7 @@ import {
   Server,
   Settings,
   ShieldCheck,
+  Sparkles,
   Sun,
   Workflow,
   type LucideIcon,
@@ -47,6 +48,7 @@ type NavItem = { href: string; label: string; icon: LucideIcon };
 
 const NAV: NavItem[] = [
   { href: "/", label: "Overview", icon: LayoutDashboard },
+  { href: "/assistant", label: "Assistant", icon: Sparkles },
   { href: "/projects", label: "Projects", icon: FolderKanban },
   { href: "/agents", label: "Agents", icon: Bot },
   { href: "/workflows", label: "Workflow Studio", icon: Workflow },

@@ -19,6 +19,12 @@ async def enqueue_run(org_id: UUID, run_id: UUID) -> None:
     await get_queue().enqueue_job("run_agent", str(org_id), str(run_id), _job_id=f"run:{run_id}")
 
 
+async def enqueue_assistant(org_id: UUID, user_id: UUID, run_id: UUID) -> None:
+    await get_queue().enqueue_job(
+        "run_assistant", str(org_id), str(user_id), str(run_id), _job_id=f"assistant:{run_id}"
+    )
+
+
 async def enqueue_agent_resume(org_id: UUID, run_id: UUID, approval_id: UUID) -> None:
     await get_queue().enqueue_job(
         "resume_agent",
