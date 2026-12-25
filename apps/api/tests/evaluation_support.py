@@ -44,11 +44,10 @@ async def the_project(account) -> str:
 async def real_model(account, **prices) -> dict:
     """A provider that is not the mock. Tests replace its client, so nothing is ever called."""
     provider = await create_provider(account, "openai", name="Real", api_key="sk-test-key-123")
-    if prices:
-        response = await account.client.post(
-            "/models", json={"provider_id": provider["id"], "model": "real-1"} | prices
-        )
-        assert response.status_code == 201, response.text
+    response = await account.client.post(
+        "/models", json={"provider_id": provider["id"], "model": "real-1"} | prices
+    )
+    assert response.status_code == 201, response.text
     return {"provider_id": provider["id"], "model": "real-1"}
 
 
