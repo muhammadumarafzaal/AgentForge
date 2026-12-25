@@ -32,17 +32,18 @@ Updated 2026-12-25.
   propose agents and workflows for the person to confirm
 - Export of an organization's data, and its deletion after seven days in which it can be stopped
 
-## In progress
+## In progress and blocked
 
-- Phase 8, SaaS readiness
+Nothing is in progress: all eight phases of the [roadmap](ROADMAP.md) are built. Trying real model providers waits for
+a key, and payments wait for an account with a payment provider.
 
 ## Tests
 
 | Suite | Result | Date |
 | --- | --- | --- |
-| API (pytest) | 660 passed | 2026-12-25 |
-| Web units (Vitest) | 91 passed | 2026-12-25 |
-| Browser (Playwright, in CI) | 7 passed | 2026-12-25 |
+| API (pytest, in CI) | 820 passed | 2026-12-25 |
+| Web units (Vitest, in CI) | 110 passed | 2026-12-25 |
+| Browser (Playwright, in CI, with accessibility checks) | 20 passed | 2026-12-25 |
 
 ## Known gaps
 
@@ -77,4 +78,4 @@ Integrations. It is stored encrypted.
 
 ## Next
 
-The rest of phase 8 of the [roadmap](ROADMAP.md): SaaS readiness.
+See the [roadmap](ROADMAP.md). First of all: a real model provider.

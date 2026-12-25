@@ -2,8 +2,8 @@
 
 A multi-tenant platform for building, running, evaluating and deploying AI agents.
 
-> **Status: early development.** [PROJECT_STATUS.md](PROJECT_STATUS.md) lists what works today,
-> and [ROADMAP.md](ROADMAP.md) lists what is planned.
+> **Status: feature complete for its first version, not yet used in production.** No real model provider has been
+> called so far. [PROJECT_STATUS.md](PROJECT_STATUS.md) lists what works and every known gap.
 
 ## Stack
 
@@ -24,8 +24,8 @@ docker compose --profile app up -d --build --wait
 ```
 
 Open http://localhost:3000 and create an account. No model provider key is needed: the built-in **mock**
-provider returns clearly labelled canned output. To use a real model
-for free, see [Free hosted models](docs/DEVELOPMENT_GUIDE.md#free-hosted-models).
+provider returns clearly labelled canned output. To use a real model for free, see
+[Free hosted models](docs/DEVELOPMENT_GUIDE.md#free-hosted-models).
 
 ## Development
 
