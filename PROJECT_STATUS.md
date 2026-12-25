@@ -49,7 +49,7 @@ Updated 2026-12-25.
 - MCP servers can use a credential in a header. OAuth is not supported. Only the bundled demo server has been
   tried, no third-party server.
 - While one parallel path of a workflow waits for an approval, the paths that finished wait with it.
-- When a worker crashes, its workflow run continues after about 16 minutes. Resuming it by hand is faster.
+- When a worker crashes, its workflow run continues after up to seven minutes, and its agent runs fail after about 16.
 - The workflow editor needs a window at least 1024 pixels wide and has no automatic layout. Fallback models and the
   temperature of a model step can be set only through the API.
 - Search compares every passage. A knowledge base is limited to 1,000 documents and 20,000 passages.

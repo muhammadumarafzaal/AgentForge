@@ -100,6 +100,12 @@ call, so it matches what was recorded.
 A webhook delivery is stored in the transaction that ends the run or asks for an approval. The worker sends it at once and a periodic job
 sends whatever is due, so an event is not lost when Redis or a worker fails.
 
+## Lost work
+
+The database is the record of what has to be done, and the queue in Redis only a way to do it soon. Every five minutes the
+worker looks for runs, experiments, documents and decisions that should have moved on and have not, and queues them
+again. A job checks what is left to do before it starts, so a second one does no harm.
+
 ## Decisions
 
 | Decision | Reason |
