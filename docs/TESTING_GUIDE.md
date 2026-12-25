@@ -47,6 +47,11 @@ npm run test:e2e
 account, so the tests can run repeatedly against the same database. After a failure, open the trace with
 `npx playwright show-trace <path>`.
 
+`assistant.spec.ts` starts a scripted model server on port 11434, which must be free, and speaks to it through the
+Ollama adapter. `E2E_OLLAMA_URL` is its address as the worker sees it, `http://127.0.0.1:11434` by default. When the
+application runs in containers, use `http://host.docker.internal:11434` and add `host.docker.internal:11434` to
+`OLLAMA_ALLOWED_HOSTS`.
+
 `accessibility.spec.ts` checks every page with axe, in the dark and the light theme. Add new pages to its list.
 
 ## Scenarios that must stay covered

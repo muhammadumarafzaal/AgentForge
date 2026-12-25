@@ -26,6 +26,8 @@ Updated 2026-12-25.
   stream. History, rollback and pause
 - Signed webhooks with retries when a run succeeds, fails or waits for an approval
 - Limits on runs, tokens and cost per organization, and plans that an operator assigns
+- Six built-in assistants that answer with the organization's own model, see only what the person may see, and
+  propose agents and workflows for the person to confirm
 - Export of an organization's data, and its deletion after seven days in which it can be stopped
 
 ## In progress
@@ -44,6 +46,9 @@ Updated 2026-12-25.
 ## Known gaps
 
 - **No real model provider has been called.** The adapters are tested against recorded wire formats only.
+- The assistants have only been tried with scripted models. How good their answers are is unknown. They need a real
+  provider and refuse the mock one.
+- The cost shown for an assistant's answer leaves out the embedding of its searches. The usage page includes it.
 - Password recovery and invitation emails need an SMTP server (`SMTP_HOST`). Without one, recovery is hidden
   and invitations produce a link to share. They were tested against a local test server only.
 - MCP servers can use a credential in a header. OAuth is not supported. Only the bundled demo server has been
