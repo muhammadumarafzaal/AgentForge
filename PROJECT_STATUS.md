@@ -20,10 +20,15 @@ Updated 2026-12-25.
 - Conversations, and long-term memory per person, agent or project
 - Runs in a background worker with live streaming, cancellation, a timeline, tokens and estimated cost
 - Overview of runs, success rate, duration and cost
+- Deployments: a fixed address for one agent version, called with an API key and answered at once, later or as a
+  stream. History, rollback and pause
+- Signed webhooks with retries when an agent run succeeds or fails
+- Limits on runs, tokens and cost per organization, and plans that an operator assigns
 
 ## In progress
 
-- Phase 7: deployments, API keys, webhooks and quotas are built on a branch and are being merged
+- Phase 5, evaluation
+- Workflows as a target of deployments, and webhooks for approvals
 
 ## Tests
 
@@ -47,6 +52,9 @@ Updated 2026-12-25.
 - Search compares every passage. A knowledge base is limited to 1,000 documents and 20,000 passages.
 - Scanned documents are not read (no OCR), and results are not reranked by a model.
 - Storage on S3 was tested against a local stand-in only.
+- Billing is not connected. Plans only set limits. Storage is not measured.
+- Deployments can be paused, not deleted. A cancelled run sends no webhook.
+- Continuing a failed workflow run is not checked against the limits.
 - Uploads are read by the same workers that execute runs, so many large files delay runs.
 
 ## Required credentials
@@ -56,5 +64,4 @@ Integrations. It is stored encrypted.
 
 ## Next
 
-Phases 5 to 8 of the [roadmap](ROADMAP.md): evaluation, observability, deployment and governance, and SaaS
-readiness.
+Phases 5, 6 and 8 of the [roadmap](ROADMAP.md): evaluation, observability and SaaS readiness.
