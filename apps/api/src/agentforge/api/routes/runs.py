@@ -50,7 +50,9 @@ from agentforge.services.approvals import (
 from agentforge.services.document_access import document_visible
 from agentforge.services.run_privacy import (
     APPROVAL_TITLE_HIDDEN,
+    ERROR_HIDDEN,
     output_hidden,
+    visible_error,
     workflow_output_hidden,
 )
 from agentforge.services.runs import submit_run
@@ -64,8 +66,14 @@ LastEventId = Annotated[str, Header(pattern=r"^\d{1,20}(-\d{1,20})?$")]
 
 _PREVIEW = 200
 # Event fields that can repeat what a run read, and what people see who may not read it.
-_PRODUCED = {"text": "", "output": None, "arguments": None, "title": APPROVAL_TITLE_HIDDEN}
-# The error of a workflow step can quote what a tool answered.
+_PRODUCED = {
+    "text": "",
+    "output": None,
+    "arguments": None,
+    "title": APPROVAL_TITLE_HIDDEN,
+    "error": ERROR_HIDDEN,
+    "error_message": ERROR_HIDDEN,
+}
 _PRODUCED_BY_WORKFLOW = _PRODUCED | {"error": None, "error_message": None}
 
 
@@ -98,7 +106,7 @@ def summary(row: Row[AgentRun, str, int, bool]) -> RunSummaryOut:
         is_mock=run.is_mock,
         input_preview=_visible_input(run, hidden)[:_PREVIEW],
         error_code=run.error_code,
-        error_message=run.error_message,
+        error_message=visible_error(run.error_message, hidden=hidden),
         iterations=run.iterations,
         input_tokens=run.input_tokens,
         output_tokens=run.output_tokens,
@@ -108,6 +116,12 @@ def summary(row: Row[AgentRun, str, int, bool]) -> RunSummaryOut:
         started_at=run.started_at,
         finished_at=run.finished_at,
         deployment_id=run.deployment_id,
+    )
+
+
+def invocation_out(call: ModelInvocation, *, hidden: bool) -> InvocationOut:
+    return InvocationOut.model_validate(call).model_copy(
+        update={"error_message": visible_error(call.error_message, hidden=hidden)}
     )
 
 
@@ -183,7 +197,7 @@ async def _detail(ctx: OrgContext, run_id: UUID) -> RunOut:
         thread_id=row[0].thread_id,
         output_hidden=hidden,
         citations=[] if hidden else await _citations(ctx, run_id),
-        model_invocations=[InvocationOut.model_validate(i) for i in invocations],
+        model_invocations=[invocation_out(call, hidden=hidden) for call in invocations],
         tool_executions=[
             ToolExecutionOut.model_validate(t).model_copy(
                 update={"arguments": None, "output": ""} if hidden else {}
@@ -316,11 +330,11 @@ class _Stream:
             hidden = await self._hidden(session)
         if run is None or run.status not in TERMINAL_STATUSES:
             return None
-        quoted = hidden and self.model is WorkflowRun
+        error = visible_error(run.error_message, hidden=hidden)
         data = {
             "output": None if hidden else run.output,
             "error_code": run.error_code,
-            "error_message": None if quoted else run.error_message,
+            "error_message": None if hidden and self.model is WorkflowRun else error,
         }
         return ServerSentEvent(json.dumps(data), event=f"run.{run.status}")
 
@@ -333,7 +347,10 @@ class _Stream:
         async with session_scope(org_id=self.org_id) as session:
             if not await self._hidden(session):
                 return data
-        return {key: blank.get(key, value) for key, value in data.items()}
+        return {
+            key: blank[key] if key in blank and value is not None else value
+            for key, value in data.items()
+        }
 
     async def events(self, after: str) -> AsyncIterator[ServerSentEvent]:
         finished = await self._final_event()
