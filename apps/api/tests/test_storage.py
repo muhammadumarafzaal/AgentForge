@@ -1,3 +1,4 @@
+import hashlib
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -7,6 +8,7 @@ import pytest
 from agentforge.knowledge.storage import LocalStore, S3Store, StorageError, new_key
 
 NIL = "00000000-0000-0000-0000-000000000000"
+LARGE = bytes(range(256)) * 9000
 SECRET = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"
 
 
@@ -44,14 +46,18 @@ def test_s3_signature_matches_the_published_example():
     )
 
 
-async def test_s3_requests_and_errors():
+async def test_s3_requests_and_errors(tmp_path):
     objects: dict[str, bytes] = {}
 
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.headers["authorization"].startswith("AWS4-HMAC-SHA256 ")
         path = request.url.path
         if request.method == "PUT":
-            objects[path] = request.content
+            objects[path] = request.read()
+            assert request.headers["content-length"] == str(len(objects[path]))
+            assert "transfer-encoding" not in request.headers
+            digest = hashlib.sha256(objects[path]).hexdigest()
+            assert request.headers["x-amz-content-sha256"] == digest
             return httpx.Response(200)
         if request.method == "DELETE":
             objects.pop(path, None)
@@ -67,6 +73,11 @@ async def test_s3_requests_and_errors():
     await store.put(key, b"data")
     assert list(objects) == [f"/docs/{key}"]
     assert await store.get(key) == b"data"
+    source = tmp_path / "large"
+    source.write_bytes(LARGE)
+    await store.put_file(key, source)
+    assert objects[f"/docs/{key}"] == LARGE
+    assert b"".join([chunk async for chunk in store.stream(key)]) == LARGE
     await store.delete(key)
     with pytest.raises(StorageError, match="404"):
         await store.get(key)

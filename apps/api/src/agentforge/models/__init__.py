@@ -57,6 +57,7 @@ from agentforge.models.knowledge import (
     KnowledgeBase,
     RetrievalLog,
 )
+from agentforge.models.lifecycle import DataExport, ExportStatus
 from agentforge.models.mcp import (
     ApprovalPolicy,
     McpServer,
@@ -105,6 +106,7 @@ __all__ = [
     "CheckpointBlob",
     "CheckpointWrite",
     "ConversationThread",
+    "DataExport",
     "Dataset",
     "DatasetExample",
     "DatasetVersion",
@@ -125,6 +127,7 @@ __all__ = [
     "ExperimentResult",
     "ExperimentStatus",
     "ExperimentVariant",
+    "ExportStatus",
     "HealthStatus",
     "HumanRating",
     "Invitation",

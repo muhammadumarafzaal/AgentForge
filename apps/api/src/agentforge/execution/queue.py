@@ -45,6 +45,12 @@ async def enqueue_experiment(org_id: UUID, experiment_id: UUID, stretch: int) ->
     )
 
 
+async def enqueue_export(org_id: UUID, export_id: UUID) -> None:
+    await get_queue().enqueue_job(
+        "export_data", str(org_id), str(export_id), _job_id=f"export:{export_id}"
+    )
+
+
 async def enqueue_expiry(org_id: UUID, approval_id: UUID, expires_at: datetime) -> None:
     await get_queue().enqueue_job(
         "expire_approval",

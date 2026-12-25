@@ -18,6 +18,7 @@ from agentforge.api.routes import (
     knowledge,
     mcp,
     memories,
+    organization_data,
     organizations,
     overview,
     projects,
@@ -64,6 +65,7 @@ def create_app() -> FastAPI:
     for module in (
         auth,
         organizations,
+        organization_data,
         workspaces,
         projects,
         providers,

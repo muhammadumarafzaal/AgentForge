@@ -5,7 +5,9 @@ import hashlib
 import hmac
 import os
 import re
-from collections.abc import Callable
+import shutil
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from functools import lru_cache
 from pathlib import Path
@@ -17,6 +19,9 @@ import httpx
 
 from agentforge.core.config import get_settings
 
+_CHUNK = 1_000_000
+# The checksum of an empty body.
+_EMPTY = hashlib.sha256().hexdigest()
 _KEY = re.compile(r"^[0-9a-f-]{36}/[0-9a-f-]{36}/[0-9a-f]{32}$")
 
 
@@ -27,7 +32,13 @@ class StorageError(Exception):
 class ObjectStore(Protocol):
     async def put(self, key: str, data: bytes) -> None: ...
 
+    async def put_file(self, key: str, source: Path) -> None: ...
+
     async def get(self, key: str) -> bytes: ...
+
+    def stream(self, key: str) -> AsyncIterator[bytes]:
+        """The parts of a file that may be too large for the memory."""
+        ...
 
     async def delete(self, key: str) -> None:
         """Deleting a file that does not exist is not an error."""
@@ -66,8 +77,27 @@ class LocalStore:
 
         await self._run(write)
 
+    async def put_file(self, key: str, source: Path) -> None:
+        path = self._root / _checked(key)
+
+        def copy() -> None:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            partial = path.with_suffix(".part")
+            shutil.copyfile(source, partial)
+            os.replace(partial, path)
+
+        await self._run(copy)
+
     async def get(self, key: str) -> bytes:
         return await self._run((self._root / _checked(key)).read_bytes)
+
+    async def stream(self, key: str) -> AsyncIterator[bytes]:
+        file = await self._run(lambda: (self._root / _checked(key)).open("rb"))
+        try:
+            while chunk := await self._run(lambda: file.read(_CHUNK)):
+                yield chunk
+        finally:
+            file.close()
 
     async def delete(self, key: str) -> None:
         path = self._root / _checked(key)
@@ -129,26 +159,63 @@ class S3Store:
             f"SignedHeaders={names},Signature={signature}"
         }
 
-    async def _send(self, method: str, key: str, data: bytes = b"") -> httpx.Response:
+    @asynccontextmanager
+    async def _request(
+        self,
+        method: str,
+        key: str,
+        content: bytes | AsyncIterator[bytes] = b"",
+        *,
+        digest: str = _EMPTY,
+        size: int | None = None,
+    ) -> AsyncIterator[httpx.Response]:
         url = f"{self._endpoint}/{quote(self._bucket)}/{_checked(key)}"
-        headers = self.sign(method, url, {}, hashlib.sha256(data).hexdigest(), datetime.now(UTC))
+        # Without a length, httpx would send the parts in an encoding that S3 does not accept.
+        length = {} if size is None else {"content-length": str(size)}
+        headers = self.sign(method, url, length, digest, datetime.now(UTC))
         try:
-            async with httpx.AsyncClient(transport=self._transport, timeout=60) as client:
-                response = await client.request(method, url, headers=headers, content=data)
+            async with (
+                httpx.AsyncClient(transport=self._transport, timeout=60) as client,
+                client.stream(method, url, headers=headers, content=content) as response,
+            ):
+                gone = method == "DELETE" and response.status_code == 404
+                if not response.is_success and not gone:
+                    raise StorageError(f"The file storage returned HTTP {response.status_code}.")
+                yield response
         except httpx.HTTPError as exc:
             raise StorageError(f"The file storage failed ({type(exc).__name__}).") from None
-        if not response.is_success and not (method == "DELETE" and response.status_code == 404):
-            raise StorageError(f"The file storage returned HTTP {response.status_code}.")
-        return response
 
     async def put(self, key: str, data: bytes) -> None:
-        await self._send("PUT", key, data)
+        async with self._request("PUT", key, data, digest=hashlib.sha256(data).hexdigest()):
+            pass
+
+    async def put_file(self, key: str, source: Path) -> None:
+        def measure() -> tuple[str, int]:
+            with source.open("rb") as file:
+                digest = hashlib.file_digest(file, "sha256").hexdigest()
+                return digest, file.tell()
+
+        async def parts() -> AsyncIterator[bytes]:
+            with source.open("rb") as file:
+                while chunk := await asyncio.to_thread(file.read, _CHUNK):
+                    yield chunk
+
+        digest, size = await asyncio.to_thread(measure)
+        async with self._request("PUT", key, parts(), digest=digest, size=size):
+            pass
 
     async def get(self, key: str) -> bytes:
-        return (await self._send("GET", key)).content
+        async with self._request("GET", key) as response:
+            return await response.aread()
+
+    async def stream(self, key: str) -> AsyncIterator[bytes]:
+        async with self._request("GET", key) as response:
+            async for chunk in response.aiter_bytes(_CHUNK):
+                yield chunk
 
     async def delete(self, key: str) -> None:
-        await self._send("DELETE", key)
+        async with self._request("DELETE", key):
+            pass
 
 
 @lru_cache

@@ -109,6 +109,7 @@ async def _session_out(session: AsyncSession, user: User) -> SessionOut:
             MembershipOut(
                 organization_id=org.id,
                 organization_name=org.name,
+                deletion_at=org.deletion_at,
                 role=role,
                 permissions=sorted(ROLE_PERMISSIONS[role]),
             )

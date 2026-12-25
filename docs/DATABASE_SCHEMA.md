@@ -42,6 +42,7 @@ erDiagram
   workflow_runs ||--o{ checkpoints : run_id
   agents ||--o{ conversation_threads : agent_id
   users ||--o{ conversation_threads : created_by
+  users ||--o{ data_exports : requested_by
   dataset_versions ||--o{ dataset_examples : dataset_version_id
   users o|--o{ dataset_versions : created_by
   datasets ||--o{ dataset_versions : dataset_id
@@ -304,6 +305,20 @@ erDiagram
 | created_by | UUID |  | users |
 | organization_id | UUID |  | organizations |
 | updated_at | TIMESTAMP WITH TIME ZONE |  |  |
+| id | UUID |  |  |
+| created_at | TIMESTAMP WITH TIME ZONE |  |  |
+
+### data_exports
+
+| Column | Type | Null | References |
+| --- | --- | --- | --- |
+| requested_by | UUID |  | users |
+| status | VARCHAR(32) |  |  |
+| storage_key | VARCHAR(200) | yes |  |
+| size_bytes | BIGINT | yes |  |
+| finished_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| expires_at | TIMESTAMP WITH TIME ZONE |  |  |
+| organization_id | UUID |  | organizations |
 | id | UUID |  |  |
 | created_at | TIMESTAMP WITH TIME ZONE |  |  |
 
@@ -802,6 +817,7 @@ erDiagram
 | Column | Type | Null | References |
 | --- | --- | --- | --- |
 | name | VARCHAR(120) |  |  |
+| deletion_at | TIMESTAMP WITH TIME ZONE | yes |  |
 | updated_at | TIMESTAMP WITH TIME ZONE |  |  |
 | id | UUID |  |  |
 | created_at | TIMESTAMP WITH TIME ZONE |  |  |

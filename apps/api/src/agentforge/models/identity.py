@@ -36,6 +36,8 @@ class Organization(TimestampMixin, Base):
     __tablename__ = "organizations"
 
     name: Mapped[str] = mapped_column(String(120))
+    # Set when an owner deleted the organization. A job removes everything after this time.
+    deletion_at: Mapped[datetime | None]
 
 
 class OrganizationMember(TenantMixin, TimestampMixin, Base):

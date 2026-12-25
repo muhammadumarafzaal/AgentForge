@@ -23,6 +23,8 @@ from agentforge.knowledge.ingestion import ingest_document
 from agentforge.models import User
 from agentforge.services.approvals import expire, notify_workflow
 from agentforge.services.email import deliver, enqueue_email
+from agentforge.services.exports import build_export
+from agentforge.services.lifecycle import delete_due_organizations, remove_expired_exports
 from agentforge.services.webhooks import deliver as attempt_delivery
 from agentforge.services.webhooks import enqueue_due
 from agentforge.workflows.executor import WorkflowExecutor
@@ -100,6 +102,15 @@ async def run_experiment(_ctx: dict[str, Any], org_id: str, experiment_id: str) 
     await ExperimentExecutor(UUID(org_id), UUID(experiment_id)).execute()
 
 
+async def export_data(_ctx: dict[str, Any], org_id: str, export_id: str) -> None:
+    await build_export(UUID(org_id), UUID(export_id))
+
+
+async def remove_scheduled(_ctx: dict[str, Any]) -> None:
+    await remove_expired_exports()
+    await delete_due_organizations()
+
+
 async def purge_memories(_ctx: dict[str, Any]) -> None:
     async with session_scope() as session:
         purged = await session.scalar(text("SELECT purge_expired_memories()"))
@@ -129,11 +140,13 @@ class WorkerSettings:
         try_mcp_tool,
         ingest,
         run_experiment,
+        export_data,
         deliver_webhook,
     ]
     # arq declares the context as a keyword argument, which it never uses as one.
     cron_jobs = [
         cron(purge_memories, minute=17),  # type: ignore[arg-type]
+        cron(remove_scheduled, minute=37),  # type: ignore[arg-type]
         cron(send_due_webhooks, second={0, 30}),  # type: ignore[arg-type]
     ]
     on_startup = startup
