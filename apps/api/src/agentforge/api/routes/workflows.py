@@ -8,7 +8,6 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.exc import IntegrityError
 
 from agentforge.api.deps import OrgContext, PageDep, require
-from agentforge.api.routes.agents import check_models
 from agentforge.api.schemas import Page
 from agentforge.api.workflow_schemas import (
     RawDefinition,
@@ -20,31 +19,21 @@ from agentforge.api.workflow_schemas import (
     WorkflowVersionIn,
     WorkflowVersionOut,
 )
-from agentforge.core.errors import AppError, Conflict, NotFound, Unprocessable
+from agentforge.core.errors import Conflict, NotFound
 from agentforge.core.permissions import Permission
-from agentforge.execution.config import AgentConfig
-from agentforge.execution.mcp.calls import usable_tools
-from agentforge.gateway.types import ToolSpec
 from agentforge.models import (
-    Agent,
-    AgentVersion,
-    KnowledgeBase,
-    McpTool,
+    Deployment,
     Project,
     Workflow,
     WorkflowVersion,
 )
 from agentforge.services.access import get_project, visible_projects
 from agentforge.services.audit import record_audit
-from agentforge.workflows.definition import (
-    AgentNode,
-    LlmNode,
-    McpToolNode,
-    RetrieverNode,
-    WorkflowDefinition,
-)
+from agentforge.services.deployments import has_active_deployment
+from agentforge.services.workflows import InvalidWorkflow, check_resources
+from agentforge.workflows.definition import WorkflowDefinition
 from agentforge.workflows.nodes import HANDLERS
-from agentforge.workflows.validation import Problem, check_mcp_arguments, validate
+from agentforge.workflows.validation import Problem, validate
 
 router = APIRouter(tags=["workflows"])
 
@@ -82,90 +71,12 @@ async def latest_version(ctx: OrgContext, workflow_id: UUID) -> WorkflowVersion:
     return version
 
 
-async def check_resources(
-    ctx: OrgContext, project_id: UUID, definition: WorkflowDefinition
-) -> list[Problem]:
-    """Checks that need the database: agents and models exist here and can be used."""
-    problems = []
-    for node in definition.nodes:
-        if isinstance(node, AgentNode):
-            row = (
-                await ctx.session.execute(
-                    select(Agent.name, Agent.archived_at)
-                    .join(AgentVersion, AgentVersion.agent_id == Agent.id)
-                    .where(
-                        AgentVersion.id == node.config.agent_version_id,
-                        Agent.organization_id == ctx.org_id,
-                        # Access is granted by project, so a workflow stays inside its own.
-                        Agent.project_id == project_id,
-                    )
-                )
-            ).one_or_none()
-            if row is None or row.archived_at is not None:
-                problems.append(
-                    Problem(
-                        code="agent_archived" if row else "unknown_agent",
-                        message=f"The agent {row.name} is archived."
-                        if row
-                        else "This agent version does not exist in the workflow's project.",
-                        node_id=node.id,
-                        field="config.agent_version_id",
-                    )
-                )
-        elif isinstance(node, LlmNode):
-            try:
-                await check_models(ctx, AgentConfig(model=node.config.model))
-            except AppError as error:
-                problems.append(
-                    Problem(
-                        code=error.code,
-                        message=error.message,
-                        node_id=node.id,
-                        field="config.model",
-                    )
-                )
-        elif isinstance(node, McpToolNode):
-            tool = await ctx.session.scalar(
-                usable_tools(ctx.org_id, project_id).where(McpTool.id == node.config.tool_id)
-            )
-            if tool is None:
-                problems.append(
-                    Problem(
-                        code="unknown_tool",
-                        message="This MCP tool is not enabled for the workflow's project.",
-                        node_id=node.id,
-                        field="config.tool_id",
-                    )
-                )
-            else:
-                spec = ToolSpec(tool.model_name, tool.description, tool.input_schema)
-                problems += check_mcp_arguments(node, spec)
-        elif isinstance(node, RetrieverNode):
-            found = await ctx.session.scalar(
-                select(KnowledgeBase.id).where(
-                    KnowledgeBase.id == node.config.knowledge_base_id,
-                    KnowledgeBase.organization_id == ctx.org_id,
-                    KnowledgeBase.project_id == project_id,
-                )
-            )
-            if found is None:
-                problems.append(
-                    Problem(
-                        code="unknown_knowledge_base",
-                        message="This knowledge base does not exist in the workflow's project.",
-                        node_id=node.id,
-                        field="config.knowledge_base_id",
-                    )
-                )
-    return problems
-
-
 async def _checked(
     ctx: OrgContext, project_id: UUID, raw: RawDefinition
 ) -> tuple[WorkflowDefinition | None, list[Problem]]:
     definition, problems = validate(raw, HANDLERS.keys())
     if definition is not None:
-        problems = await check_resources(ctx, project_id, definition)
+        problems = await check_resources(ctx.session, ctx.org_id, project_id, definition)
     return definition, problems
 
 
@@ -174,16 +85,8 @@ async def _require_valid(
 ) -> WorkflowDefinition:
     definition, problems = await _checked(ctx, project_id, raw)
     if definition is None or problems:
-        raise invalid_workflow(problems)
+        raise InvalidWorkflow(problems)
     return definition
-
-
-def invalid_workflow(problems: list[Problem]) -> Unprocessable:
-    return Unprocessable(
-        "The workflow has problems.",
-        code="invalid_workflow",
-        details=[problem.model_dump() for problem in problems],
-    )
 
 
 async def _out(ctx: OrgContext, workflows: list[Workflow]) -> list[WorkflowOut]:
@@ -304,9 +207,11 @@ async def read_workflow(workflow_id: UUID, ctx: ReadCtx) -> WorkflowOut:
 
 @router.patch("/workflows/{workflow_id}")
 async def update_workflow(workflow_id: UUID, body: WorkflowPatch, ctx: WriteCtx) -> WorkflowOut:
-    workflow = await get_workflow(ctx, workflow_id)
+    workflow = await get_workflow(ctx, workflow_id, lock=body.archived is not None)
     changes = body.model_dump(exclude_none=True)
     archived = changes.pop("archived", None)
+    if archived and await has_active_deployment(ctx.session, Deployment.workflow_id == workflow.id):
+        raise Conflict("Pause the deployments of this workflow first.", code="workflow_deployed")
     for field, value in changes.items():
         setattr(workflow, field, value)
     if archived is not None:
