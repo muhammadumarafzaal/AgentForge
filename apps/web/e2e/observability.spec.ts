@@ -30,7 +30,7 @@ async function createAgent(page: Page) {
       tools: ["calculator"],
     },
   });
-  return `/agents/${agent.id}?tab=test`;
+  return { send, project, agent, url: `/agents/${agent.id}?tab=test` };
 }
 
 test("run an agent, find its trace, look at the tool call and at the statistics", async ({
@@ -38,7 +38,7 @@ test("run an agent, find its trace, look at the tool call and at the statistics"
 }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  const agentUrl = await createAgent(page);
+  const { url: agentUrl } = await createAgent(page);
 
   await page.goto(agentUrl);
   const response = page.getByRole("region", { name: "Response" });
@@ -112,4 +112,50 @@ test("choose how long runs are kept", async ({ page }) => {
   await dialog.getByLabel("Days").fill("30");
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Finished runs are kept for 30 days.")).toBeVisible();
+});
+
+test("open the trace of an experiment's result and add it to a dataset", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const { send, project, agent } = await createAgent(page);
+  const dataset = await send("/datasets", { project_id: project.id, name: "Questions" });
+  const version = await send(`/datasets/${dataset.id}/versions`, {
+    base_version: 1,
+    examples: [{ input: "Where can I park?" }],
+  });
+  const evaluator = await send("/evaluators", {
+    project_id: project.id,
+    name: "Contains",
+    config: { type: "contains" },
+  });
+  const experiment = await send("/experiments", {
+    name: "Prompt test",
+    dataset_version_id: version.id,
+    agent_version_ids: [agent.latest_version_id],
+    evaluator_version_ids: [evaluator.latest_version.id],
+  });
+
+  await page.goto(`/evaluation/experiments/${experiment.id}`);
+  await expect(page.getByText("1 of 1 finished")).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: /result of Calculator helper v1/ }).click();
+  await page.getByRole("dialog").getByRole("link", { name: "Open the trace" }).click();
+  await expect(page.getByRole("tree", { name: "Operations" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Part of an experiment" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Add to dataset" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Dataset", { exact: true }).click();
+  await page.getByRole("option", { name: "Questions" }).click();
+  await dialog.getByRole("button", { name: "Add example" }).click();
+  await expect(page.getByText("Added to version 3")).toBeVisible();
+
+  await page.getByRole("link", { name: "Traces of this experiment" }).click();
+  await expect(page.getByText("These are the runs of one experiment.")).toBeVisible();
+  await expect(page.getByRole("row", { name: /Calculator helper/ })).toHaveCount(1);
+  // Without the filter, runs of experiments are not listed.
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(page.getByText("No runs in this period")).toBeVisible();
+  await page.getByRole("tab", { name: "Analytics" }).click();
+  await expect(page.getByText(/Runs of experiments are not included/)).toBeVisible();
+  expect(errors).toEqual([]);
 });

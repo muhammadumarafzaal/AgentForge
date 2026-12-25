@@ -169,7 +169,8 @@ export function Analytics() {
         <ListSkeleton />
       ) : data.totals.succeeded + data.totals.failed + data.totals.other === 0 ? (
         <EmptyState icon={ChartNoAxesColumn} title="No runs in this period">
-          Statistics appear after the first run of an agent or a workflow.
+          Statistics appear after the first run of an agent or a workflow. Runs of experiments are
+          not included.
         </EmptyState>
       ) : (
         <div className="space-y-8" aria-busy={isPlaceholderData}>
