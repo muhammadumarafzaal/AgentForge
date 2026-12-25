@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchPicker } from "@/components/search-picker";
 import {
   Select,
   SelectContent,
@@ -10,6 +11,9 @@ import {
 import { cn } from "cn";
 
 export type Option = { value: string; label: string };
+
+/** More than this are hard to look through, so they can be searched. */
+const SEARCH_FROM = 15;
 
 /** A select that shows the option's label, for plain string values. */
 export function Picker({
@@ -30,6 +34,8 @@ export function Picker({
   "aria-label"?: string;
   "aria-invalid"?: boolean;
 }) {
+  if (options.length > SEARCH_FROM)
+    return <SearchPicker {...{ value, onChange, options, placeholder, className }} {...props} />;
   return (
     <Select
       value={value}

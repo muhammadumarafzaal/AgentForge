@@ -24,7 +24,8 @@ docker compose --profile app up -d --build --wait
 ```
 
 Open http://localhost:3000 and create an account. No model provider key is needed: the built-in **mock**
-provider returns clearly labelled canned output.
+provider returns clearly labelled canned output. To use a real model
+for free, see [Free hosted models](docs/DEVELOPMENT_GUIDE.md#free-hosted-models).
 
 ## Development
 

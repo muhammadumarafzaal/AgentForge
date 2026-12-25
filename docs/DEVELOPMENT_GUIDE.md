@@ -63,6 +63,24 @@ The mock provider calls no model. It repeats the input, labelled as mock output.
 For a free local model, run Ollama and connect it under **Integrations**. Its address must be listed in
 `OLLAMA_ALLOWED_HOSTS`.
 
+## Free hosted models
+
+These providers offer free use. Create a key on their site and enter it under **Integrations**, not in `.env`.
+Models and limits change often: this was the state on 25 December 2026, taken from the providers' pages. None of
+them has been called from this project yet.
+
+| Provider | Models to start with | Limits |
+| --- | --- | --- |
+| [Gemini](https://aistudio.google.com/apikey) | `gemini-3.8-flash`; `gemini-embedding-2` for documents | Shown in AI Studio |
+| [OpenRouter](https://openrouter.ai/settings/keys) | `z-ai/glm-5.3:free`, and others ending in `:free` | 20 requests a minute, 50 a day |
+| [Groq](https://console.groq.com/keys) | `openai/gpt-oss-120b` | Shown in the Groq console |
+
+- An agent can name one of them as its model and another as its fallback.
+- OpenRouter and Groq cannot embed documents here. Use Gemini, OpenAI or Ollama for a knowledge base.
+- Google may use what is sent to its free tier to improve its products. Do not send private data to a free
+  tier without reading the provider's terms.
+- The limits are enough to try things out, not to serve users.
+
 ## Trying MCP
 
 The demo server offers tools that behave well and tools that do not. Set `MCP_ALLOWED_HOSTS=127.0.0.1:8722` in

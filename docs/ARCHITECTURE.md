@@ -11,7 +11,7 @@ flowchart LR
   A -->|enqueue run id| R[(Redis)]
   R -->|job| X[Execution worker]
   X -->|LangGraph run| G[Model gateway]
-  G --> L[OpenAI / Anthropic / Gemini / Ollama / mock]
+  G --> L[OpenAI / Anthropic / Gemini / OpenRouter / Groq / Ollama / mock]
   X -->|tools| M[MCP servers]
   X -->|run, traces, usage| P
   A -->|uploads| S[(Document storage)]

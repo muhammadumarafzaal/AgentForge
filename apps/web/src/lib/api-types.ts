@@ -5271,7 +5271,7 @@ export interface components {
          * ProviderKind
          * @enum {string}
          */
-        ProviderKind: "mock" | "openai" | "anthropic" | "gemini" | "ollama";
+        ProviderKind: "mock" | "openai" | "anthropic" | "gemini" | "ollama" | "openrouter" | "groq";
         /** ProviderKindOut */
         ProviderKindOut: {
             kind: components["schemas"]["ProviderKind"];

@@ -43,6 +43,14 @@ def build_provider(
         from agentforge.gateway.anthropic import AnthropicProvider
 
         return AnthropicProvider(api_key)
+    if kind is ProviderKind.OPENROUTER:
+        from agentforge.gateway.compatible import OpenRouterProvider
+
+        return OpenRouterProvider(api_key)
+    if kind is ProviderKind.GROQ:
+        from agentforge.gateway.compatible import GroqProvider
+
+        return GroqProvider(api_key)
     from agentforge.gateway.gemini import GeminiProvider
 
     return GeminiProvider(api_key)

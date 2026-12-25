@@ -6,7 +6,7 @@ Updated 2026-12-25.
 
 - Registration, sign-in, sessions, invitations by link, five roles, workspaces, projects, audit log
 - Tenant isolation by application checks and PostgreSQL row-level security
-- Model providers with encrypted keys: OpenAI, Anthropic, Gemini, Ollama and a labelled mock
+- Model providers with encrypted keys: OpenAI, Anthropic, Gemini, OpenRouter, Groq, Ollama and a labelled mock
 - Agents with immutable versions, version comparison, fallback models, cost-based routing, limits and
   retries
 - Optional JSON Schema for the final answer, checked by the platform on every provider

@@ -4,20 +4,9 @@ Prices belong to each organization's catalog and can be edited there. A model wi
 an unknown cost, which is reported as unknown and never as zero.
 """
 
-from dataclasses import dataclass
 from decimal import Decimal
 
-from agentforge.gateway.types import ProviderKind, Usage
-
-
-@dataclass(frozen=True)
-class Price:
-    """US dollars per million tokens."""
-
-    input: Decimal
-    output: Decimal
-    cached_input: Decimal | None = None
-
+from agentforge.gateway.types import Price, ProviderKind, Usage
 
 # Anthropic first-party list prices as of 2026-12-10. Models with tiered pricing are left out
 # because a single rate would understate long prompts.
