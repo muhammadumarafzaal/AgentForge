@@ -210,15 +210,19 @@ class ModelInvocation(TenantMixin, IdMixin, Base):
         _tenant_fk("run_id", "agent_runs"),
         _tenant_fk("node_execution_id", "node_executions"),
         _tenant_fk("experiment_result_id", "experiment_results"),
+        _tenant_fk("assistant_run_id", "assistant_runs"),
         CheckConstraint(
-            "num_nonnulls(run_id, node_execution_id, experiment_result_id) = 1", name="one_caller"
+            "num_nonnulls(run_id, node_execution_id, experiment_result_id, assistant_run_id) = 1",
+            name="one_caller",
         ),
     )
 
-    # An agent run, a workflow node that calls a model directly, or a judge of an experiment.
+    # An agent run, a workflow node that calls a model directly, a judge of an experiment, or a
+    # built-in assistant.
     run_id: Mapped[UUID | None] = mapped_column(index=True)
     node_execution_id: Mapped[UUID | None] = mapped_column(index=True)
     experiment_result_id: Mapped[UUID | None] = mapped_column(index=True)
+    assistant_run_id: Mapped[UUID | None] = mapped_column(index=True)
     # Kept without a foreign key so history survives removal of a provider.
     provider_id: Mapped[UUID]
     provider_kind: Mapped[ProviderKind] = mapped_column(str_enum(ProviderKind, "provider_kind"))

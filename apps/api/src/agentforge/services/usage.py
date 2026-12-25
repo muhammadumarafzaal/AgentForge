@@ -151,6 +151,8 @@ async def current_limits(
             WorkflowRun.organization_id == org_id, WorkflowRun.status.in_(in_progress)
         )
     )
+    # Counted by a function, because everyone can only see their own conversations.
+    active_assistants = await session.scalar(select(func.active_assistant_runs()))
     today, runs, tokens, cost = (
         await session.execute(
             select(
@@ -164,7 +166,11 @@ async def current_limits(
         )
     ).one()
     measured: list[tuple[LimitName, Any, datetime | None]] = [
-        (LimitName.CONCURRENT_RUNS, (active_agents or 0) + (active_workflows or 0), None),
+        (
+            LimitName.CONCURRENT_RUNS,
+            (active_agents or 0) + (active_workflows or 0) + (active_assistants or 0),
+            None,
+        ),
         (LimitName.DAILY_RUNS, today, period.day_ends),
         (LimitName.MONTHLY_RUNS, runs, period.month_ends),
         (LimitName.MONTHLY_TOKENS, tokens, period.month_ends),
