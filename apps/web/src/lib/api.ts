@@ -109,6 +109,7 @@ export const api = {
   get: <T>(path: string) => json<T>(path),
   post: <T = void>(path: string, body?: unknown) => json<T>(path, "POST", body),
   patch: <T = void>(path: string, body: unknown) => json<T>(path, "PATCH", body),
+  put: <T = void>(path: string, body: unknown) => json<T>(path, "PUT", body),
   delete: (path: string) => json<void>(path, "DELETE"),
 };
 

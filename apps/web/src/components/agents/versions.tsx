@@ -3,10 +3,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { ConfigChanges } from "@/components/agents/config-changes";
 import { Picker } from "@/components/picker";
 import { ErrorState, ListSkeleton } from "@/components/states";
 import { Label } from "@/components/ui/label";
-import { diffConfigs } from "@/lib/agent-form";
 import { api, type AgentVersion, type Page } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 
@@ -24,7 +24,6 @@ export function Versions({ agentId }: { agentId: string }) {
   const to = items.find((v) => v.id === selected.to) ?? items[0];
   const from = items.find((v) => v.id === selected.from) ?? items[1];
   const options = items.map((v) => ({ value: v.id, label: `Version ${v.number}` }));
-  const changes = from ? diffConfigs(from.config, to.config) : [];
 
   return (
     <div className="grid gap-8 lg:grid-cols-[18rem_1fr]">
@@ -70,32 +69,11 @@ export function Versions({ agentId }: { agentId: string }) {
                 />
               </div>
             </div>
-            {changes.length === 0 ? (
-              <p className="mt-4 text-sm text-muted-foreground">
-                These versions have the same configuration.
-              </p>
-            ) : (
-              <ul className="mt-4 space-y-4">
-                {changes.map((change) => (
-                  <li key={change.path} className="rounded-lg border text-sm">
-                    <p className="border-b px-3 py-2 font-mono text-xs">{change.path}</p>
-                    <div className="grid divide-y sm:grid-cols-2 sm:divide-x sm:divide-y-0">
-                      {[
-                        [`Version ${from.number}`, change.before],
-                        [`Version ${to.number}`, change.after],
-                      ].map(([label, value], index) => (
-                        <div key={index} className="p-3">
-                          <p className="text-xs text-muted-foreground">{label}</p>
-                          <pre className="mt-1 max-h-64 overflow-auto font-mono text-xs break-words whitespace-pre-wrap">
-                            {value}
-                          </pre>
-                        </div>
-                      ))}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
+            <ConfigChanges
+              className="mt-4"
+              before={{ label: `Version ${from.number}`, config: from.config }}
+              after={{ label: `Version ${to.number}`, config: to.config }}
+            />
           </>
         )}
       </section>

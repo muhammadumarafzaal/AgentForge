@@ -64,7 +64,19 @@ export default function RunPage() {
             {run.is_mock && <MockBadge />}
           </span>
         }
-        description={<span className="font-mono text-xs">Trace {run.trace_id}</span>}
+        description={
+          <>
+            <span className="font-mono text-xs">Trace {run.trace_id}</span>
+            {run.deployment_id && (
+              <>
+                {" · "}
+                <Link href={`/deployments/${run.deployment_id}`} className="hover:underline">
+                  Called through a deployment
+                </Link>
+              </>
+            )}
+          </>
+        }
         actions={
           !run.finished_at &&
           can("agents:run") && (
