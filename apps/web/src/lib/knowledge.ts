@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { api, request, type Member, type Page } from "./api";
 import type { components } from "./api-types";
+import { PROXY_LIMIT_MB } from "./limits";
 
 type Schemas = components["schemas"];
 export type KnowledgeBase = Schemas["KnowledgeBaseOut"];
@@ -52,6 +53,7 @@ export async function uploadDocument(
   file: File,
   allowedUserId?: string,
 ): Promise<{ document: KnowledgeDocument; unchanged: boolean }> {
+  if (file.size > PROXY_LIMIT_MB * 1_000_000) throw new Error("This file is too large to upload.");
   const query = new URLSearchParams({ name: file.name });
   if (allowedUserId) query.set("allowed_user_id", allowedUserId);
   const response = await request(`/knowledge-bases/${knowledgeBaseId}/documents?${query}`, {
