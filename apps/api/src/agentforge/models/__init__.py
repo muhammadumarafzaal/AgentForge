@@ -12,6 +12,7 @@ from agentforge.models.agents import (
     RunStatus,
     ToolExecution,
 )
+from agentforge.models.approvals import Approval, ApprovalKind, ApprovalStatus
 from agentforge.models.base import Base, TenantMixin
 from agentforge.models.deployments import (
     ApiKey,
@@ -31,6 +32,15 @@ from agentforge.models.identity import (
     Workspace,
     WorkspaceMember,
 )
+from agentforge.models.knowledge import (
+    Document,
+    DocumentChunk,
+    DocumentStatus,
+    DocumentVisibility,
+    EmbeddingInvocation,
+    KnowledgeBase,
+    RetrievalLog,
+)
 from agentforge.models.mcp import (
     ApprovalPolicy,
     McpServer,
@@ -38,6 +48,7 @@ from agentforge.models.mcp import (
     McpToolPermission,
     McpTransport,
 )
+from agentforge.models.memory import ConversationThread, MemoryEntry, MemoryNamespace
 from agentforge.models.usage import OrganizationPlan, OrganizationQuota, Plan, UsageDay
 from agentforge.models.webhooks import (
     TEST_EVENT,
@@ -45,6 +56,16 @@ from agentforge.models.webhooks import (
     WebhookDelivery,
     WebhookEndpoint,
     WebhookEvent,
+)
+from agentforge.models.workflows import (
+    Checkpoint,
+    CheckpointBlob,
+    CheckpointWrite,
+    NodeExecution,
+    NodeStatus,
+    Workflow,
+    WorkflowRun,
+    WorkflowVersion,
 )
 
 __all__ = [
@@ -55,24 +76,41 @@ __all__ = [
     "AgentVersion",
     "ApiKey",
     "ApiKeyScope",
+    "Approval",
+    "ApprovalKind",
     "ApprovalPolicy",
+    "ApprovalStatus",
     "AuditLog",
     "AuthSession",
     "Base",
     "CallStatus",
     "CatalogModel",
+    "Checkpoint",
+    "CheckpointBlob",
+    "CheckpointWrite",
+    "ConversationThread",
     "DeliveryStatus",
     "Deployment",
     "DeploymentRevision",
     "DeploymentStatus",
+    "Document",
+    "DocumentChunk",
+    "DocumentStatus",
+    "DocumentVisibility",
+    "EmbeddingInvocation",
     "HealthStatus",
     "Invitation",
+    "KnowledgeBase",
     "McpServer",
     "McpTool",
     "McpToolPermission",
     "McpTransport",
+    "MemoryEntry",
+    "MemoryNamespace",
     "ModelInvocation",
     "ModelProviderConfig",
+    "NodeExecution",
+    "NodeStatus",
     "Organization",
     "OrganizationMember",
     "OrganizationPlan",
@@ -80,6 +118,7 @@ __all__ = [
     "Plan",
     "Project",
     "ProviderCredential",
+    "RetrievalLog",
     "RunStatus",
     "TenantMixin",
     "ToolExecution",
@@ -88,6 +127,9 @@ __all__ = [
     "WebhookDelivery",
     "WebhookEndpoint",
     "WebhookEvent",
+    "Workflow",
+    "WorkflowRun",
+    "WorkflowVersion",
     "Workspace",
     "WorkspaceMember",
 ]

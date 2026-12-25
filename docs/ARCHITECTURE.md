@@ -14,6 +14,8 @@ flowchart LR
   G --> L[OpenAI / Anthropic / Gemini / Ollama / mock]
   X -->|tools| M[MCP servers]
   X -->|run, traces, usage| P
+  A -->|uploads| S[(Document storage)]
+  S --> X
   X -->|run events| R
   R -->|SSE| A
 ```
@@ -51,6 +53,33 @@ MCP servers are contacted only by the worker, for discovery, trial calls and run
 the browser polls for the result, so a slow server never holds an API connection. A server that fails
 repeatedly is paused for a short time.
 
+## Workflows
+
+A workflow is a graph of typed steps, stored as an immutable version. The server validates it when it is saved and
+again when it runs: every connection, reference, loop limit and parallel section, and that its agents, models, tools
+and knowledge bases exist in the project. `workflows/compiler.py` turns it into a LangGraph graph. Each step type is
+one handler in `workflows/nodes`.
+
+- Every attempt of a step is stored with its input, output and duration.
+- The state is saved after each step, encrypted. A run continues from there after a failure, a restart or a pause.
+- A worker holds a lease on the run it executes. If the worker disappears, another one takes over once the lease has
+  run out. A step that could have had an effect is not repeated without a person's consent.
+
+## Approvals
+
+A tool call or a workflow step that needs an approval ends the job. The run is stored as `waiting_approval` and takes
+no worker. The request keeps a digest of the exact action. When someone decides, a new job continues the run and
+compares the digest again right before the action, so a changed tool or argument is never run on an old approval.
+
+## Knowledge and memory
+
+The API stores an uploaded file and queues it. The worker reads it in a separate process with limits on time and
+size, splits it into passages, embeds them and stores them with their vectors in PostgreSQL. A search ranks by
+meaning and by words, combines both rankings, and covers only documents that the person behind the run may read.
+
+Conversations send earlier turns again, up to a token budget. Long-term memory is a set of short facts per person,
+agent or project, kept only by agents that have it turned on.
+
 ## Decisions
 
 | Decision | Reason |
@@ -59,4 +88,5 @@ repeatedly is paused for a short time.
 | arq on Redis for jobs | Redis is already required for streaming and rate limits. Run state lives in PostgreSQL, so the queue can be replaced. |
 | Agent versions are append-only | Runs, evaluations and deployments must refer to configuration that cannot change. The application role has no UPDATE or DELETE privilege on them. |
 | Cookie sessions through a same-origin proxy | Tokens stay in `httpOnly` cookies, out of reach of scripts, and no CORS setup is needed. |
+| Vector search is exact | The access rule is applied before ranking. An approximate index would pick candidates first and could miss passages the person may read. Knowledge bases have a size limit in return. |
 | Mock provider is a separate provider type | Mock output is stored and shown as mock. It is never a silent fallback for a real provider. |

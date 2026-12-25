@@ -8,17 +8,23 @@ from agentforge.api.middleware import RequestContextMiddleware
 from agentforge.api.routes import (
     agents,
     api_keys,
+    approvals,
     auth,
     deployments,
     invoke,
+    knowledge,
     mcp,
+    memories,
     organizations,
     overview,
     projects,
     providers,
     runs,
+    threads,
     usage,
     webhooks,
+    workflow_runs,
+    workflows,
     workspaces,
 )
 from agentforge.core.config import get_settings
@@ -67,6 +73,12 @@ def create_app() -> FastAPI:
         api_keys,
         webhooks,
         usage,
+        workflows,
+        workflow_runs,
+        approvals,
+        knowledge,
+        memories,
+        threads,
     ):
         api.include_router(module.router)
     app.include_router(api)

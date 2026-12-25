@@ -23,6 +23,8 @@ class Permission(StrEnum):
     DEPLOYMENTS_WRITE = "deployments:write"
     # API keys and webhooks, which let other systems in and send data out.
     API_ACCESS_MANAGE = "api_access:manage"
+    APPROVALS_DECIDE = "approvals:decide"
+    KNOWLEDGE_WRITE = "knowledge:write"
 
 
 _VIEWER = {Permission.READ}
@@ -31,6 +33,7 @@ _DEVELOPER = _EVALUATOR | {
     Permission.PROJECTS_WRITE,
     Permission.AGENTS_WRITE,
     Permission.DEPLOYMENTS_WRITE,
+    Permission.KNOWLEDGE_WRITE,
 }
 _ADMIN = _DEVELOPER | {
     Permission.MEMBERS_MANAGE,
@@ -39,6 +42,7 @@ _ADMIN = _DEVELOPER | {
     Permission.PROVIDERS_MANAGE,
     Permission.MCP_MANAGE,
     Permission.API_ACCESS_MANAGE,
+    Permission.APPROVALS_DECIDE,
 }
 
 ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {

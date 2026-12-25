@@ -12,8 +12,10 @@ from agentforge.execution.config import AgentConfig
 from agentforge.execution.graph import RunFailed
 from agentforge.execution.mcp.calls import offered_tools
 from agentforge.execution.mcp.session import SessionPool
+from agentforge.execution.memory import memory_tools
 from agentforge.execution.tools import BUILTIN_TOOLS, BuiltinTool, validate_arguments
 from agentforge.gateway.types import ToolSpec
+from agentforge.knowledge.tools import knowledge_tools
 
 
 @dataclass(frozen=True)
@@ -23,6 +25,8 @@ class ToolContext:
     run_id: UUID
     # The person the run acts for. None once that account has been deleted.
     user_id: UUID | None
+    agent_id: UUID | None = None
+    thread_id: UUID | None = None
     # Closed when the run ends for any reason. Sources add whatever their tools keep open.
     resources: AsyncExitStack = field(default_factory=AsyncExitStack, compare=False)
 
@@ -34,6 +38,8 @@ class BoundTool:
     spec: ToolSpec
     run: Callable[[dict[str, Any]], Awaitable[str]]
     requires_approval: bool = False
+    # A read-only tool may run again after a crash. Anything else could take effect twice.
+    read_only: bool = False
 
     async def __call__(self, arguments: dict[str, Any] | None) -> str:
         return await self.run(validate_arguments(self.spec, arguments))
@@ -42,17 +48,17 @@ class BoundTool:
 ToolSource = Callable[[AsyncSession, ToolContext, AgentConfig], Awaitable[list[BoundTool]]]
 
 
-def _bind(tool: BuiltinTool) -> BoundTool:
+def bind_builtin(tool: BuiltinTool) -> BoundTool:
     async def run(arguments: dict[str, Any]) -> str:
         return tool.run(arguments)
 
-    return BoundTool(tool.spec, run)
+    return BoundTool(tool.spec, run, read_only=True)
 
 
 async def builtin_tools(
     _session: AsyncSession, _context: ToolContext, config: AgentConfig
 ) -> list[BoundTool]:
-    return [_bind(BUILTIN_TOOLS[name]) for name in config.tools]
+    return [bind_builtin(BUILTIN_TOOLS[name]) for name in config.tools]
 
 
 async def mcp_tools(
@@ -68,7 +74,7 @@ async def mcp_tools(
     return [BoundTool(tool.spec, tool.run, tool.requires_approval) for tool in offered]
 
 
-SOURCES: tuple[ToolSource, ...] = (builtin_tools, mcp_tools)
+SOURCES: tuple[ToolSource, ...] = (builtin_tools, mcp_tools, knowledge_tools, memory_tools)
 
 
 async def load_tools(

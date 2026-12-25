@@ -65,8 +65,8 @@ async def test_a_tool_that_needs_approval_is_blocked_without_one(owner, monkeypa
     agent, _ = await create_agent(owner)
     run = await execute(owner, agent, ScriptedProvider(calls("refund", {}), says("Sorry")))
     assert executed == []
-    assert run["tool_executions"][0]["status"] == "failed"
-    assert "needs an approval" in run["tool_executions"][0]["output"]
+    assert run["status"] == "waiting_approval"
+    assert run["tool_executions"] == []
 
 
 async def test_two_tools_with_one_name_fail_the_run(owner, monkeypatch):

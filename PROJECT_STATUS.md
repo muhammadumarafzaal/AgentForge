@@ -12,13 +12,18 @@ Updated 2026-12-25.
 - Optional JSON Schema for the final answer, checked by the platform on every provider
 - MCP registry: servers over HTTP or operator-provided stdio, discovery, review of every tool definition, a
   policy and project limits per tool, trial calls, and use by agents
+- Workflow Studio: a visual editor that also works by keyboard, thirteen step types, server-side validation, immutable
+  versions, parallel paths, bounded loops, retries, and runs that continue from their last completed step
+- Approvals: a run waits, without using a worker, until an owner or admin decides about the exact action
+- Knowledge Hub: PDF, Word, Markdown, HTML, text and CSV files, search by meaning and words, citations, and access
+  limits per document that also cover everything produced from it
+- Conversations, and long-term memory per person, agent or project
 - Runs in a background worker with live streaming, cancellation, a timeline, tokens and estimated cost
 - Overview of runs, success rate, duration and cost
 
 ## In progress
 
-- Phase 3: Workflow Studio and approvals
-- Phase 4: Knowledge Hub and memory
+- Phase 7: deployments, API keys, webhooks and quotas are built on a branch and are being merged
 
 ## Tests
 
@@ -33,10 +38,16 @@ Updated 2026-12-25.
 - **No real model provider has been called.** The adapters are tested against recorded wire formats only.
 - Password recovery and invitation emails need an SMTP server (`SMTP_HOST`). Without one, recovery is hidden
   and invitations produce a link to share. They were tested against a local test server only.
-- An MCP tool whose policy is "needs an approval" is refused during a run until approvals arrive with phase 3.
 - MCP servers can use a credential in a header. OAuth is not supported. Only the bundled demo server has been
   tried, no third-party server.
-- Each run is independent: agents do not remember earlier messages.
+- While one parallel path of a workflow waits for an approval, the paths that finished wait with it.
+- When a worker crashes, its workflow run continues after about 16 minutes. Resuming it by hand is faster.
+- The workflow editor needs a window at least 1024 pixels wide and has no automatic layout. Fallback models and the
+  temperature of a model step can be set only through the API.
+- Search compares every passage. A knowledge base is limited to 1,000 documents and 20,000 passages.
+- Scanned documents are not read (no OCR), and results are not reranked by a model.
+- Storage on S3 was tested against a local stand-in only.
+- Uploads are read by the same workers that execute runs, so many large files delay runs.
 
 ## Required credentials
 

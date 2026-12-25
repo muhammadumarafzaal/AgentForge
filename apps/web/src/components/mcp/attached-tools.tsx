@@ -61,7 +61,7 @@ export function AttachedMcpTools({
             <FieldDescription className="line-clamp-2">{tool.description}</FieldDescription>
             <span className="flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground">
               <PolicyLabel policy={tool.policy} />
-              {tool.policy === "require_approval" && "Approvals are not available yet."}
+              {tool.policy === "require_approval" && "The run waits until an owner or admin decides."}
             </span>
           </FieldContent>
         </Field>

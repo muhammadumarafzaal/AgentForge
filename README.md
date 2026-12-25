@@ -9,9 +9,9 @@ A multi-tenant platform for building, running, evaluating and deploying AI agent
 
 | Layer | Technology |
 | --- | --- |
-| Web | Next.js (App Router), TypeScript, Tailwind CSS, TanStack Query |
+| Web | Next.js (App Router), TypeScript, Tailwind CSS, TanStack Query, React Flow |
 | API | FastAPI, Pydantic, SQLAlchemy, Alembic |
-| Execution | arq workers, LangGraph |
+| Execution | arq workers, LangGraph, MCP |
 | Data | PostgreSQL with pgvector and row-level security, Redis |
 
 ## Quick start
@@ -49,6 +49,7 @@ npm run dev                            # http://localhost:3000
 
 - [Architecture](docs/ARCHITECTURE.md)
 - [Development guide](docs/DEVELOPMENT_GUIDE.md)
+- [API](docs/API_DOCUMENTATION.md)
 - [Database schema](docs/DATABASE_SCHEMA.md)
 - [Testing guide](docs/TESTING_GUIDE.md)
 - [Deployment guide](docs/DEPLOYMENT_GUIDE.md)

@@ -10,7 +10,7 @@ from agentforge.core.config import get_settings
 from agentforge.core.rls import grant, protect
 
 revision: str = "0010"
-down_revision: str | Sequence[str] | None = "0007"
+down_revision: str | Sequence[str] | None = "0009"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
@@ -548,12 +548,21 @@ def upgrade() -> None:
           SELECT organization_id, (created_at AT TIME ZONE 'UTC')::date AS day, 1 AS runs,
                  0 AS input_tokens, 0 AS output_tokens, 0::numeric AS cost_usd, 0 AS unpriced_calls
           FROM agent_runs
+          WHERE node_execution_id IS NULL
+          UNION ALL
+          SELECT organization_id, (created_at AT TIME ZONE 'UTC')::date, 1, 0, 0, 0, 0
+          FROM workflow_runs
           UNION ALL
           SELECT organization_id, (created_at AT TIME ZONE 'UTC')::date, 0, input_tokens,
                  output_tokens, coalesce(cost_usd, 0),
                  (cost_usd IS NULL
                   AND (status = 'succeeded' OR input_tokens + output_tokens > 0))::int
           FROM model_invocations
+          UNION ALL
+          SELECT organization_id, (created_at AT TIME ZONE 'UTC')::date, 0,
+                 coalesce(input_tokens, 0), 0, coalesce(cost_usd, 0),
+                 (cost_usd IS NULL AND status = 'succeeded')::int
+          FROM embedding_invocations
         ) AS recorded
         GROUP BY organization_id, day
         """

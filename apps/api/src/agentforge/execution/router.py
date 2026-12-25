@@ -32,7 +32,14 @@ from agentforge.gateway.types import (
     ToolSpec,
     Usage,
 )
-from agentforge.models import CatalogModel, ModelProviderConfig, ProviderCredential
+from agentforge.models import (
+    CallStatus,
+    CatalogModel,
+    ModelInvocation,
+    ModelProviderConfig,
+    ProviderCredential,
+)
+from agentforge.services.usage import record_model_usage
 
 _MAX_BACKOFF_SECONDS = 60.0
 
@@ -57,6 +64,54 @@ class Attempt:
     cost: Decimal | None
     stop_reason: str | None = None
     error: ProviderError | None = None
+
+    @property
+    def unpriced(self) -> bool:
+        """Whether the call may have cost something, but nobody knows how much."""
+        used_tokens = bool(self.usage.input_tokens or self.usage.output_tokens)
+        return self.cost is None and (used_tokens or self.error is None)
+
+
+async def record_attempt(
+    session: AsyncSession,
+    attempt: Attempt,
+    *,
+    org_id: UUID,
+    iteration: int,
+    run_id: UUID | None = None,
+    node_execution_id: UUID | None = None,
+) -> None:
+    """Store an attempt, made by an agent run or directly by a workflow node, and meter it."""
+    candidate, usage, error = attempt.candidate, attempt.usage, attempt.error
+    record = ModelInvocation(
+        organization_id=org_id,
+        run_id=run_id,
+        node_execution_id=node_execution_id,
+        provider_id=candidate.ref.provider_id,
+        provider_kind=candidate.kind,
+        model=candidate.ref.model,
+        iteration=iteration,
+        attempt=attempt.number,
+        status=CallStatus.FAILED if error else CallStatus.SUCCEEDED,
+        stop_reason=attempt.stop_reason,
+        error_code=error.kind if error else None,
+        error_message=error.message[:1000] if error else None,
+        input_tokens=usage.input_tokens,
+        output_tokens=usage.output_tokens,
+        cached_input_tokens=usage.cached_input_tokens,
+        cost_usd=attempt.cost,
+        latency_ms=attempt.latency_ms,
+        started_at=attempt.started_at,
+    )
+    session.add(record)
+    await record_model_usage(
+        session,
+        org_id,
+        input_tokens=usage.input_tokens,
+        output_tokens=usage.output_tokens,
+        cost=attempt.cost,
+        unpriced=attempt.unpriced,
+    )
 
 
 def _sort_key(candidate: Candidate) -> tuple[bool, Decimal]:

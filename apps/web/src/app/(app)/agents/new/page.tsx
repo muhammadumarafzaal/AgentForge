@@ -9,6 +9,7 @@ import { Controller, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 
 import { ConfigFields, useModelSupport } from "@/components/agents/config-fields";
+import { KnowledgeFields } from "@/components/agents/knowledge-fields";
 import { Picker } from "@/components/picker";
 import { ListSkeleton, PageHeader } from "@/components/states";
 import { TextField } from "@/components/text-field";
@@ -73,7 +74,11 @@ function NewAgent() {
                   <Picker
                     id="project"
                     value={field.value || null}
-                    onChange={field.onChange}
+                    onChange={(value) => {
+                      field.onChange(value);
+                      // Knowledge bases belong to a project.
+                      form.setValue("knowledge_base_ids", []);
+                    }}
                     options={items.map((p) => ({ value: p.id, label: p.name }))}
                     placeholder="Choose a project"
                     aria-invalid={fieldState.invalid}
@@ -90,7 +95,9 @@ function NewAgent() {
           </FieldGroup>
         </div>
         <div className="border-t pt-8">
-          <ConfigFields form={form} projectId={projectId} />
+          <ConfigFields form={form} projectId={projectId}>
+            <KnowledgeFields form={form} projectId={projectId} />
+          </ConfigFields>
         </div>
         <div className="mt-8 flex items-center gap-3 border-t pt-5">
           <Button type="submit" disabled={create.isPending || create.isSuccess || !supports.ready}>

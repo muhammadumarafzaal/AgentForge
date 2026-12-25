@@ -14,6 +14,7 @@ const STATUSES = [
   { value: "all", label: "Any status" },
   { value: "queued", label: "Queued" },
   { value: "running", label: "Running" },
+  { value: "waiting_approval", label: "Waiting for approval" },
   { value: "succeeded", label: "Succeeded" },
   { value: "failed", label: "Failed" },
   { value: "cancelled", label: "Cancelled" },
@@ -38,7 +39,7 @@ export default function RunsPage() {
         actions={
           <Picker
             aria-label="Status"
-            className="w-36"
+            className="w-48"
             value={status}
             onChange={(value) => {
               setStatus(value);

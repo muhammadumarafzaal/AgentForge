@@ -146,6 +146,7 @@ async def list_kinds(_: ReadCtx) -> list[ProviderKindOut]:
             effort=c.effort,
             requires_key=c.requires_key,
             custom_base_url=c.custom_base_url,
+            embeddings=c.embeddings,
         )
         for kind, c in CAPABILITIES.items()
     ]

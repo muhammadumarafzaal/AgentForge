@@ -86,6 +86,10 @@ class HttpClient:
         async with self._request("GET", url, **kwargs) as response:
             return decode_object(await response.aread())
 
+    async def post_json(self, url: str, body: dict[str, Any], **kwargs: Any) -> dict[str, Any]:
+        async with self._request("POST", url, json=body, **kwargs) as response:
+            return decode_object(await response.aread())
+
     async def post_lines(self, url: str, body: dict[str, Any], **kwargs: Any) -> AsyncIterator[str]:
         async with self._request("POST", url, json=body, **kwargs) as response:
             async for line in response.aiter_lines():

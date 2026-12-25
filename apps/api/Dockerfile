@@ -11,7 +11,9 @@ COPY . .
 RUN uv sync --frozen --no-dev
 
 FROM python:3.12-slim-bookworm
-RUN useradd --system --uid 10001 agentforge
+# A new volume takes over the owner of the directory it is mounted on.
+RUN useradd --system --uid 10001 agentforge \
+ && install -d -o agentforge /var/lib/agentforge/documents
 WORKDIR /srv/apps/api
 COPY --from=build /srv /srv
 ENV PATH="/srv/apps/api/.venv/bin:$PATH" PYTHONUNBUFFERED=1

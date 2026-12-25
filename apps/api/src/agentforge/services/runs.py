@@ -2,6 +2,7 @@ from uuid import UUID
 
 import structlog
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from agentforge.core.errors import AppError, Conflict
@@ -29,10 +30,9 @@ async def _accepted_before(session: AsyncSession, run: AgentRun) -> AgentRun | N
     )
     if earlier is None:
         return None
-    if (earlier.agent_id, earlier.deployment_id, earlier.input) != (
-        run.agent_id,
-        run.deployment_id,
-        run.input,
+    if any(
+        getattr(earlier, name) != getattr(run, name)
+        for name in ("agent_id", "deployment_id", "thread_id", "input")
     ):
         raise Conflict(
             "This idempotency key was used for a different request.", code="idempotency_mismatch"
@@ -52,7 +52,17 @@ async def submit_run(session: AsyncSession, run: AgentRun) -> UUID:
         await session.commit()
         return earlier.id
     await admit_run(session, run.organization_id)
-    session.add(run)
+    try:
+        # A savepoint keeps the loaded user usable when the insert collides.
+        async with session.begin_nested():
+            session.add(run)
+    except IntegrityError:
+        if run.thread_id is None:
+            raise
+        # Nothing was committed, so the refused run is not counted.
+        raise Conflict(
+            "This conversation is still waiting for an answer.", code="thread_busy"
+        ) from None
     await session.commit()
     try:
         await enqueue_run(run.organization_id, run.id)

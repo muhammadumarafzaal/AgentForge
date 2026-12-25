@@ -37,7 +37,10 @@ Redis are bound to `127.0.0.1` and the API is not published at all: the web cont
 7. **MCP servers.** Leave `MCP_ALLOWED_HOSTS` empty unless a trusted server runs on your private network. Every
    organization can use every entry of `MCP_STDIO_SERVERS`, and the worker starts those programs itself, so
    list only programs that are safe to share. Do not run the demo server in production.
-8. **Web image.** The API address is fixed when the image is built:
+8. **Documents.** The API and the worker need the same storage. Compose shares a volume. On several machines, set
+   `STORAGE_BACKEND=s3` and the `S3_*` settings for any S3-compatible service. S3 is tested against a local
+   stand-in only, not against a real service.
+9. **Web image.** The API address is fixed when the image is built:
    `docker build --build-arg API_INTERNAL_URL=http://api.internal:8000 apps/web`.
 
 ## Health
@@ -49,14 +52,15 @@ The worker has no HTTP endpoint and exits when it loses Redis, so run it with a 
 
 ## Backups
 
-Back up PostgreSQL and `CREDENTIAL_ENCRYPTION_KEY`, separately from each other. Without the key, every
-stored provider credential is unreadable.
+Back up PostgreSQL, the document storage and `CREDENTIAL_ENCRYPTION_KEY`, the key separately from the rest. Without
+the key, every stored credential and every waiting run is unreadable.
 
 ## Stopping and upgrading
 
-The worker finishes or fails its current runs when it receives `SIGTERM`. Give it at least 30 seconds. A run
-whose worker disappears is marked failed with the code `worker_lost` and is not repeated, because its tools
-may already have had an effect.
+The worker finishes or fails its current agent runs when it receives `SIGTERM`, and hands workflow runs over. Give it at
+least 30 seconds. An agent run whose worker disappears is marked failed with the code `worker_lost` and is not repeated,
+because its tools may already have had an effect. A workflow run continues from its last step after about 16 minutes, or
+as soon as someone resumes it.
 
 ## Not provided
 

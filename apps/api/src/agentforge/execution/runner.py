@@ -1,24 +1,37 @@
 """Executes one queued agent run from start to a terminal state."""
 
 import asyncio
+import json
 import time
 from collections.abc import Callable
 from contextlib import suppress
 from datetime import UTC, datetime
 from decimal import Decimal
+from typing import Any
 from uuid import UUID
 
 import structlog
-from sqlalchemy import update
+from pydantic import TypeAdapter
+from sqlalchemy import select, update
+from sqlalchemy.orm import undefer
 
 from agentforge.core.db import session_scope
 from agentforge.core.logging import redact
+from agentforge.core.security import seal, unseal
 from agentforge.execution import events
+from agentforge.execution.actions import tool_action
 from agentforge.execution.config import AgentConfig
-from agentforge.execution.graph import AgentState, RunFailed, build_agent_graph
-from agentforge.execution.router import Attempt, ModelRouter, load_candidates
+from agentforge.execution.graph import (
+    AgentState,
+    ApprovalRequired,
+    Paused,
+    RunFailed,
+    build_agent_graph,
+)
+from agentforge.execution.memory import load_history, recall
+from agentforge.execution.router import Attempt, ModelRouter, load_candidates, record_attempt
 from agentforge.execution.toolbox import BoundTool, ToolContext, load_tools
-from agentforge.execution.tools import ToolError
+from agentforge.execution.tools import ToolError, validate_arguments
 from agentforge.gateway.factory import build_provider
 from agentforge.gateway.types import (
     Message,
@@ -27,15 +40,24 @@ from agentforge.gateway.types import (
     ProviderKind,
     ToolCall,
 )
+from agentforge.knowledge.embedding import embedding_usage
 from agentforge.models import (
     AgentRun,
     AgentVersion,
+    Approval,
+    ApprovalKind,
+    ApprovalStatus,
     CallStatus,
-    ModelInvocation,
+    EmbeddingInvocation,
     RunStatus,
     ToolExecution,
 )
-from agentforge.services.usage import record_model_usage
+from agentforge.services.approvals import (
+    add_approval,
+    announce,
+    cancel_idle_agent_run,
+    latest_approval,
+)
 from agentforge.services.webhooks import add_run_event, send_soon
 
 log = structlog.get_logger()
@@ -44,8 +66,23 @@ _CANCEL_POLL_SECONDS = 0.5
 _MAX_TOOL_OUTPUT = 20_000
 
 
+_MESSAGES = TypeAdapter(list[Message])
+
+
 class _Cancelled(Exception):
     pass
+
+
+def _refusal(approval: Approval, digest: str) -> str | None:
+    """Why the approval does not allow the action, or None when it does."""
+    if approval.status is ApprovalStatus.APPROVED:
+        if approval.digest == digest:
+            return None
+        return "The tool changed after its use was approved, so it was not run."
+    if approval.status is ApprovalStatus.REJECTED:
+        reason = f" Reason: {approval.comment}" if approval.comment else ""
+        return f"A person rejected this action.{reason}"
+    return "Nobody approved this action in time."
 
 
 class RunExecutor:
@@ -54,9 +91,16 @@ class RunExecutor:
         org_id: UUID,
         run_id: UUID,
         provider_factory: Callable[..., ModelProvider] = build_provider,
+        *,
+        approval_id: UUID | None = None,
     ) -> None:
+        """`approval_id` is the settled approval that a paused run continues after."""
         self.org_id = org_id
         self.run_id = run_id
+        self._approval_id = approval_id
+        self._approval: Approval | None = None
+        self._active_before_ms = 0
+        self._clock = time.perf_counter()
         self._factory = provider_factory
         self._iteration = 0
         self._input_tokens = 0
@@ -69,10 +113,12 @@ class RunExecutor:
         claimed = await self._claim()
         if claimed is None:
             return
-        config, user_input, context = claimed
-        await events.publish(self.run_id, "run.started")
+        config, state, context = claimed
+        await events.publish(self.run_id, "run.resumed" if self._approval_id else "run.started")
         try:
-            output = await self._run_with_limits(config, user_input, context)
+            output = await self._run_with_limits(config, state, context)
+        except Paused as pause:
+            await self._pause(pause, context)
         except _Cancelled:
             await self._finish(RunStatus.CANCELLED)
         except TimeoutError:
@@ -102,43 +148,118 @@ class RunExecutor:
         else:
             await self._finish(RunStatus.SUCCEEDED, output=output)
 
-    async def _claim(self) -> tuple[AgentConfig, str, ToolContext] | None:
-        """Move the run from queued to running. Exactly one worker can succeed."""
+    async def _claim(self) -> tuple[AgentConfig, AgentState, ToolContext] | None:
+        """Move the run from queued or waiting to running. Exactly one worker can succeed."""
         async with session_scope(org_id=self.org_id) as session:
-            row = (
-                await session.execute(
-                    update(AgentRun)
-                    .where(AgentRun.id == self.run_id, AgentRun.status == RunStatus.QUEUED)
-                    .values(status=RunStatus.RUNNING, started_at=datetime.now(UTC))
-                    .returning(
-                        AgentRun.agent_version_id,
-                        AgentRun.input,
-                        AgentRun.project_id,
-                        AgentRun.created_by,
-                    )
-                )
-            ).one_or_none()
-            if row is None:
-                run = await session.get(AgentRun, self.run_id)
-                if run is not None and run.status is RunStatus.RUNNING:
-                    # The queue delivers a job again only after its first worker disappeared.
-                    # Tools may already have run, so the run is failed rather than repeated.
-                    await self._finish(
-                        RunStatus.FAILED,
-                        error=("worker_lost", "The worker stopped before the run finished."),
-                    )
+            run = await session.scalar(
+                select(AgentRun)
+                .options(undefer(AgentRun.paused_state))
+                .where(AgentRun.id == self.run_id)
+                .with_for_update()
+            )
+            approval = await latest_approval(session, self.run_id)
+            # A job belongs to one stretch of the run: from its start, or from one approval.
+            if run is None or (approval.id if approval else None) != self._approval_id:
                 return None
-            version = await session.get_one(AgentVersion, row.agent_version_id)
+            if approval:
+                self._approval = approval
+                self._iteration, self._cost = run.iterations, run.cost_usd
+                self._input_tokens, self._output_tokens = run.input_tokens, run.output_tokens
+                self._is_mock = run.is_mock
+            if run.status is RunStatus.RUNNING:
+                await session.rollback()
+                # The queue delivers a job again only after its first worker disappeared.
+                # Tools may already have run, so the run is failed rather than repeated.
+                await self._finish(
+                    RunStatus.FAILED,
+                    error=("worker_lost", "The worker stopped before the run finished."),
+                )
+                return None
+            if approval is None:
+                ready = run.status is RunStatus.QUEUED
+            else:
+                settled = approval.status is not ApprovalStatus.PENDING
+                ready = run.status is RunStatus.WAITING_APPROVAL and settled
+            if not ready:
+                return None
+            state: AgentState = {
+                "messages": [Message("user", run.input)],
+                "iterations": 0,
+                "total_tokens": 0,
+                "stop_reason": None,
+            }
+            if run.paused_state:
+                saved = json.loads(unseal(run.paused_state))
+                self._active_before_ms = saved["active_ms"]
+                state["messages"] = _MESSAGES.validate_python(saved["messages"])
+                state["iterations"] = saved["iterations"]
+                state["total_tokens"] = saved["total_tokens"]
+            run.status = RunStatus.RUNNING
+            run.started_at = run.started_at or datetime.now(UTC)
+            run.paused_state = None
+            version = await session.get_one(AgentVersion, run.agent_version_id)
+            context = ToolContext(
+                self.org_id,
+                run.project_id,
+                self.run_id,
+                run.created_by,
+                run.agent_id,
+                run.thread_id,
+            )
             await session.commit()
-        context = ToolContext(self.org_id, row.project_id, self.run_id, row.created_by)
-        return AgentConfig.model_validate(version.config), row.input, context
+        return AgentConfig.model_validate(version.config), state, context
+
+    async def _pause(self, pause: Paused, context: ToolContext) -> None:
+        """Save the run and its approval together, then give the worker back."""
+        call, action, state = pause.needed.call, pause.needed.action, pause.state
+        saved = {
+            "messages": _MESSAGES.dump_python(state["messages"], mode="json"),
+            "iterations": state["iterations"],
+            "total_tokens": state["total_tokens"],
+            "active_ms": self._active_ms(),
+        }
+        async with session_scope(org_id=self.org_id) as session:
+            await session.execute(
+                update(AgentRun)
+                .where(AgentRun.id == self.run_id, AgentRun.status == RunStatus.RUNNING)
+                .values(
+                    status=RunStatus.WAITING_APPROVAL,
+                    paused_state=seal(json.dumps(saved).encode()),
+                    **self._totals(),
+                )
+            )
+            approval = add_approval(
+                session,
+                org_id=self.org_id,
+                project_id=context.project_id,
+                requested_by=context.user_id,
+                kind=ApprovalKind.TOOL_CALL,
+                action=action,
+                agent_run_id=self.run_id,
+            )
+            await session.commit()
+        await announce(self.run_id, approval, call_id=call.id, name=call.name)
+        log.info("run_paused", run_id=str(self.run_id), approval_id=str(approval.id))
+        # A request to cancel that arrived while the run was pausing.
+        if await events.cancel_requested(self.run_id):
+            async with session_scope(org_id=self.org_id) as session:
+                cancelled = await cancel_idle_agent_run(session, self.run_id)
+                await session.commit()
+            if cancelled:
+                await events.publish(self.run_id, "run.cancelled")
+
+    def _active_ms(self) -> int:
+        """Time spent executing. Waiting for an approval does not count."""
+        return self._active_before_ms + round((time.perf_counter() - self._clock) * 1000)
 
     async def _run_with_limits(
-        self, config: AgentConfig, user_input: str, context: ToolContext
+        self, config: AgentConfig, state: AgentState, context: ToolContext
     ) -> str:
-        task = asyncio.create_task(self._run_graph(config, user_input, context))
+        self._clock = time.perf_counter()
+        remaining = config.limits.timeout_seconds - self._active_before_ms / 1000
+        task = asyncio.create_task(self._run_graph(config, state, context))
         try:
-            async with asyncio.timeout(config.limits.timeout_seconds):
+            async with asyncio.timeout(max(remaining, 0)):
                 while not task.done():
                     if await events.cancel_requested(self.run_id):
                         raise _Cancelled
@@ -150,10 +271,17 @@ class RunExecutor:
                 with suppress(asyncio.CancelledError, Exception):
                     await task
 
-    async def _run_graph(self, config: AgentConfig, user_input: str, context: ToolContext) -> str:
-        async with session_scope(org_id=self.org_id) as session:
+    async def _run_graph(self, config: AgentConfig, state: AgentState, context: ToolContext) -> str:
+        async with session_scope(org_id=self.org_id, user_id=context.user_id) as session:
             candidates = await load_candidates(session, self.org_id, config)
             self._tools = await load_tools(session, context, config)
+            # A run that continues after an approval already has these among its messages.
+            if self._approval_id is None:
+                history = await load_history(
+                    session, self.run_id, context.thread_id, config.memory.history_tokens
+                )
+                memories = await recall(session, context, config)
+                state["messages"] = [*memories, *history, *state["messages"]]
         router = ModelRouter(
             config,
             candidates,
@@ -164,12 +292,6 @@ class RunExecutor:
         graph = build_agent_graph(
             config, [tool.spec for tool in self._tools.values()], router.complete, self._tool
         )
-        state: AgentState = {
-            "messages": [Message("user", user_input)],
-            "iterations": 0,
-            "total_tokens": 0,
-            "stop_reason": None,
-        }
         try:
             # Two graph steps per iteration, plus room for the iteration check to fail cleanly.
             result = await graph.ainvoke(
@@ -189,9 +311,7 @@ class RunExecutor:
         candidate, usage, error = attempt.candidate, attempt.usage, attempt.error
         self._input_tokens += usage.input_tokens
         self._output_tokens += usage.output_tokens
-        used_tokens = bool(usage.input_tokens or usage.output_tokens)
-        unpriced = attempt.cost is None and (used_tokens or error is None)
-        if unpriced:
+        if attempt.unpriced:
             self._cost = None
         elif self._cost is not None and attempt.cost is not None:
             self._cost += attempt.cost
@@ -200,34 +320,8 @@ class RunExecutor:
             self._iteration += 1
         iteration = self._iteration + (error is not None)
         async with session_scope(org_id=self.org_id) as session:
-            session.add(
-                ModelInvocation(
-                    organization_id=self.org_id,
-                    run_id=self.run_id,
-                    provider_id=candidate.ref.provider_id,
-                    provider_kind=candidate.kind,
-                    model=candidate.ref.model,
-                    iteration=iteration,
-                    attempt=attempt.number,
-                    status=CallStatus.FAILED if error else CallStatus.SUCCEEDED,
-                    stop_reason=attempt.stop_reason,
-                    error_code=error.kind if error else None,
-                    error_message=error.message[:1000] if error else None,
-                    input_tokens=usage.input_tokens,
-                    output_tokens=usage.output_tokens,
-                    cached_input_tokens=usage.cached_input_tokens,
-                    cost_usd=attempt.cost,
-                    latency_ms=attempt.latency_ms,
-                    started_at=attempt.started_at,
-                )
-            )
-            await record_model_usage(
-                session,
-                self.org_id,
-                input_tokens=usage.input_tokens,
-                output_tokens=usage.output_tokens,
-                cost=attempt.cost,
-                unpriced=unpriced,
+            await record_attempt(
+                session, attempt, org_id=self.org_id, iteration=iteration, run_id=self.run_id
             )
             await session.commit()
         await events.publish(
@@ -243,7 +337,23 @@ class RunExecutor:
             error=error.message if error else None,
         )
 
+    def _check_approval(self, call: ToolCall) -> str | None:
+        """Return why the call must not run. Raises ApprovalRequired when nobody decided yet."""
+        # A decision covers the one call the run was paused at, which is the first one now.
+        decided, self._approval = self._approval, None
+        tool = self._tools.get(call.name)
+        if tool is None or not tool.requires_approval:
+            return None
+        try:
+            action = tool_action(tool.spec, validate_arguments(tool.spec, call.arguments))
+        except ToolError as exc:
+            return str(exc)
+        if decided is None:
+            raise ApprovalRequired(call, action)
+        return _refusal(decided, action.digest)
+
     async def _tool(self, call: ToolCall, iteration: int) -> Message:
+        refusal = self._check_approval(call)
         started_at, clock = datetime.now(UTC), time.perf_counter()
         arguments = redact(call.arguments)
         await events.publish(
@@ -255,8 +365,8 @@ class RunExecutor:
             tool = self._tools.get(call.name)
             if tool is None:
                 raise ToolError(f"The tool {call.name!r} is not available to this agent.")
-            if tool.requires_approval:
-                raise ToolError(f"The tool {call.name!r} needs an approval, which was not given.")
+            if refusal:
+                raise ToolError(refusal)
             output = (await tool(call.arguments))[:_MAX_TOOL_OUTPUT]
         except ToolError as exc:
             status, output = CallStatus.FAILED, str(exc)
@@ -295,6 +405,15 @@ class RunExecutor:
             is_error=status is CallStatus.FAILED,
         )
 
+    def _totals(self) -> dict[str, Any]:
+        return {
+            "is_mock": self._is_mock,
+            "iterations": self._iteration,
+            "input_tokens": self._input_tokens,
+            "output_tokens": self._output_tokens,
+            "cost_usd": self._cost,
+        }
+
     async def _finish(
         self,
         status: RunStatus,
@@ -304,6 +423,13 @@ class RunExecutor:
     ) -> None:
         code, message = error or (None, None)
         async with session_scope(org_id=self.org_id) as session:
+            search_cost, mock_search = await embedding_usage(
+                session, EmbeddingInvocation.run_id == self.run_id
+            )
+            values = self._totals()
+            values["is_mock"] = self._is_mock or mock_search
+            if self._cost is not None:
+                values["cost_usd"] = None if search_cost is None else self._cost + search_cost
             run = await session.scalar(
                 update(AgentRun)
                 .where(AgentRun.id == self.run_id, AgentRun.status == RunStatus.RUNNING)
@@ -312,12 +438,8 @@ class RunExecutor:
                     output=output,
                     error_code=code,
                     error_message=message[:1000] if message else None,
-                    is_mock=self._is_mock,
-                    iterations=self._iteration,
-                    input_tokens=self._input_tokens,
-                    output_tokens=self._output_tokens,
-                    cost_usd=self._cost,
                     finished_at=datetime.now(UTC),
+                    **values,
                 )
                 .returning(AgentRun)
             )

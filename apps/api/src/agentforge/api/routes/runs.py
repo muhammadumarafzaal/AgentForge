@@ -1,15 +1,20 @@
 import json
 from collections.abc import AsyncIterator
+from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Annotated, Any
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Header
-from sqlalchemy import Row, Select, func, select, update
+from sqlalchemy import Row, Select, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 from sse_starlette import EventSourceResponse, ServerSentEvent
 
 from agentforge.api.deps import OrgContext, PageDep, require
 from agentforge.api.routes.agents import get_agent, latest_version
+from agentforge.api.routes.threads import get_thread
 from agentforge.api.schemas import (
+    CitationOut,
     InvocationOut,
     Page,
     RunIn,
@@ -27,12 +32,27 @@ from agentforge.models import (
     Agent,
     AgentRun,
     AgentVersion,
+    Document,
     ModelInvocation,
+    NodeExecution,
     Project,
+    RetrievalLog,
     RunStatus,
     ToolExecution,
+    WorkflowRun,
 )
 from agentforge.services.access import visible_projects
+from agentforge.services.approvals import (
+    cancel_idle_agent_run,
+    latest_approval,
+    notify_workflow,
+)
+from agentforge.services.document_access import document_visible
+from agentforge.services.run_privacy import (
+    APPROVAL_TITLE_HIDDEN,
+    output_hidden,
+    workflow_output_hidden,
+)
 from agentforge.services.runs import submit_run
 
 router = APIRouter(prefix="/agent-runs", tags=["agent runs"])
@@ -40,21 +60,32 @@ router = APIRouter(prefix="/agent-runs", tags=["agent runs"])
 ReadCtx = Annotated[OrgContext, Depends(require(Permission.READ))]
 RunCtx = Annotated[OrgContext, Depends(require(Permission.AGENTS_RUN))]
 
+LastEventId = Annotated[str, Header(pattern=r"^\d{1,20}(-\d{1,20})?$")]
+
 _PREVIEW = 200
+# Event fields that can repeat what a run read, and what people see who may not read it.
+_PRODUCED = {"text": "", "output": None, "arguments": None, "title": APPROVAL_TITLE_HIDDEN}
+# The error of a workflow step can quote what a tool answered.
+_PRODUCED_BY_WORKFLOW = _PRODUCED | {"error": None, "error_message": None}
 
 
-def visible_runs(ctx: OrgContext) -> Select[AgentRun, str, int]:
+def visible_runs(ctx: OrgContext) -> Select[AgentRun, str, int, bool]:
     projects = visible_projects(ctx).with_only_columns(Project.id)
     return (
-        select(AgentRun, Agent.name, AgentVersion.number)
+        select(AgentRun, Agent.name, AgentVersion.number, output_hidden(ctx.org_id, ctx.user.id))
         .join(Agent, Agent.id == AgentRun.agent_id)
         .join(AgentVersion, AgentVersion.id == AgentRun.agent_version_id)
         .where(AgentRun.organization_id == ctx.org_id, AgentRun.project_id.in_(projects))
     )
 
 
-def summary(row: Row[AgentRun, str, int]) -> RunSummaryOut:
-    run, agent_name, number = row
+def _visible_input(run: AgentRun, hidden: bool) -> str:
+    """Inside a workflow, the input is made of what earlier steps produced."""
+    return "" if hidden and run.node_execution_id else run.input
+
+
+def summary(row: Row[AgentRun, str, int, bool]) -> RunSummaryOut:
+    run, agent_name, number, hidden = row
     return RunSummaryOut(
         id=run.id,
         trace_id=run.trace_id,
@@ -65,7 +96,7 @@ def summary(row: Row[AgentRun, str, int]) -> RunSummaryOut:
         version=number,
         status=run.status,
         is_mock=run.is_mock,
-        input_preview=run.input[:_PREVIEW],
+        input_preview=_visible_input(run, hidden)[:_PREVIEW],
         error_code=run.error_code,
         error_message=run.error_message,
         iterations=run.iterations,
@@ -79,10 +110,54 @@ def summary(row: Row[AgentRun, str, int]) -> RunSummaryOut:
     )
 
 
+async def _is_hidden(
+    session: AsyncSession,
+    model: type[AgentRun] | type[WorkflowRun],
+    org_id: UUID,
+    run_id: UUID,
+    viewer_id: UUID,
+) -> bool:
+    rule = output_hidden if model is AgentRun else workflow_output_hidden
+    hidden = await session.scalar(select(rule(org_id, viewer_id)).where(model.id == run_id))
+    return hidden is not False
+
+
+async def _citations(ctx: OrgContext, run_id: UUID) -> list[CitationOut]:
+    found = await ctx.session.scalars(
+        select(RetrievalLog.results)
+        .where(RetrievalLog.run_id == run_id)
+        .order_by(RetrievalLog.created_at)
+    )
+    results = {result["number"]: result for results in found for result in results}
+    ids = {UUID(result["document_id"]) for result in results.values()}
+    readable = {
+        str(document.id): document
+        for document in await ctx.session.scalars(
+            select(Document).where(Document.id.in_(ids), document_visible(ctx.org_id, ctx.user.id))
+        )
+    }
+    return [
+        CitationOut(
+            number=number,
+            chunk_id=result["chunk_id"],
+            knowledge_base_id=document.knowledge_base_id,
+            document_id=document.id,
+            document_name=document.name,
+            page=result["page"],
+            section=result["section"],
+            score=result["score"],
+        )
+        if (document := readable.get(result["document_id"]))
+        else CitationOut(number=number)
+        for number, result in sorted(results.items())
+    ]
+
+
 async def _detail(ctx: OrgContext, run_id: UUID) -> RunOut:
     row = (await ctx.session.execute(visible_runs(ctx).where(AgentRun.id == run_id))).one_or_none()
     if row is None:
         raise NotFound("Run not found.")
+    hidden = row[3]
     invocations = await ctx.session.scalars(
         select(ModelInvocation)
         .where(ModelInvocation.run_id == run_id)
@@ -93,12 +168,27 @@ async def _detail(ctx: OrgContext, run_id: UUID) -> RunOut:
         .where(ToolExecution.run_id == run_id)
         .order_by(ToolExecution.started_at)
     )
+    approval = await latest_approval(ctx.session, run_id)
+    waiting = row[0].status is RunStatus.WAITING_APPROVAL
+    workflow_run_id = await ctx.session.scalar(
+        select(NodeExecution.run_id).where(NodeExecution.id == row[0].node_execution_id)
+    )
     return RunOut(
         **summary(row).model_dump(),
-        input=row[0].input,
-        output=row[0].output,
+        input=_visible_input(row[0], hidden),
+        output=None if hidden else row[0].output,
+        pending_approval_id=approval.id if approval and waiting else None,
+        workflow_run_id=workflow_run_id,
+        thread_id=row[0].thread_id,
+        output_hidden=hidden,
+        citations=[] if hidden else await _citations(ctx, run_id),
         model_invocations=[InvocationOut.model_validate(i) for i in invocations],
-        tool_executions=[ToolExecutionOut.model_validate(t) for t in tools],
+        tool_executions=[
+            ToolExecutionOut.model_validate(t).model_copy(
+                update={"arguments": None, "output": ""} if hidden else {}
+            )
+            for t in tools
+        ],
     )
 
 
@@ -123,6 +213,12 @@ async def start_run(
         if found is None:
             raise NotFound("Version not found.")
         version_id = found
+    if body.thread_id is not None:
+        thread = await get_thread(ctx, body.thread_id)
+        if thread.agent_id != agent.id:
+            raise NotFound("Conversation not found.")
+        thread.title = thread.title or " ".join(body.input.split())[:120]
+        thread.updated_at = datetime.now(UTC)
 
     run = AgentRun(
         id=uuid4(),
@@ -130,6 +226,7 @@ async def start_run(
         project_id=agent.project_id,
         agent_id=agent.id,
         agent_version_id=version_id,
+        thread_id=body.thread_id,
         trace_id=uuid4().hex,
         status=RunStatus.QUEUED,
         input=body.input,
@@ -183,58 +280,94 @@ async def cancel_run(run_id: UUID, ctx: RunCtx) -> RunOut:
     run = await _detail(ctx, run_id)
     if run.status in TERMINAL_STATUSES:
         raise Conflict("This run has already finished.", code="already_finished")
-    cancelled = await ctx.session.scalar(
-        update(AgentRun)
-        .where(AgentRun.id == run_id, AgentRun.status == RunStatus.QUEUED)
-        .values(status=RunStatus.CANCELLED, finished_at=func.now())
-        .returning(AgentRun.id)
-    )
+    # Requested first, so a worker that is just pausing the run cannot miss it.
+    await events.request_cancel(run_id)
+    cancelled = await cancel_idle_agent_run(ctx.session, run_id)
     await ctx.session.commit()
     if cancelled:
         await events.publish(run_id, "run.cancelled")
-    else:
-        await events.request_cancel(run_id)
+        await notify_workflow(ctx.org_id, run_id)
     return await _detail(ctx, run_id)
 
 
-async def _final_event(org_id: UUID, run_id: UUID) -> ServerSentEvent | None:
-    """Build the closing event from the database, for streams that have already expired."""
-    async with session_scope(org_id=org_id) as session:
-        run = await session.get(AgentRun, run_id)
-    if run is None or run.status not in TERMINAL_STATUSES:
-        return None
-    data = {
-        "output": run.output,
-        "error_code": run.error_code,
-        "error_message": run.error_message,
-    }
-    return ServerSentEvent(json.dumps(data), event=f"run.{run.status}")
+@dataclass(frozen=True)
+class _Stream:
+    """The events of one run, for one viewer."""
 
+    model: type[AgentRun] | type[WorkflowRun]
+    org_id: UUID
+    run_id: UUID
+    viewer_id: UUID
+    # Whether the viewer started the run. Nothing is hidden from that person.
+    own: bool
 
-async def _event_stream(org_id: UUID, run_id: UUID, after: str) -> AsyncIterator[Any]:
-    finished = await _final_event(org_id, run_id)
-    if finished is not None and not await events.read(run_id, after, block_ms=1):
-        yield finished
-        return
-    async for event in events.follow(run_id, after):
-        if event is not None:
-            yield ServerSentEvent(json.dumps(event.data), event=event.type, id=event.id)
-        elif final := await _final_event(org_id, run_id):
-            yield final
+    async def _hidden(self, session: AsyncSession) -> bool:
+        return not self.own and await _is_hidden(
+            session, self.model, self.org_id, self.run_id, self.viewer_id
+        )
+
+    async def _final_event(self) -> ServerSentEvent | None:
+        """Build the closing event from the database, for streams that have already expired."""
+        async with session_scope(org_id=self.org_id) as session:
+            run: AgentRun | WorkflowRun | None = await session.get(self.model, self.run_id)
+            hidden = await self._hidden(session)
+        if run is None or run.status not in TERMINAL_STATUSES:
+            return None
+        quoted = hidden and self.model is WorkflowRun
+        data = {
+            "output": None if hidden else run.output,
+            "error_code": run.error_code,
+            "error_message": None if quoted else run.error_message,
+        }
+        return ServerSentEvent(json.dumps(data), event=f"run.{run.status}")
+
+    async def _visible(self, data: dict[str, Any]) -> dict[str, Any]:
+        """Leave out what the run produced for people who may not see it. A run is marked before it
+        publishes anything it read, so checking after an event has arrived is early enough."""
+        blank = _PRODUCED if self.model is AgentRun else _PRODUCED_BY_WORKFLOW
+        if self.own or not blank.keys() & data.keys():
+            return data
+        async with session_scope(org_id=self.org_id) as session:
+            if not await self._hidden(session):
+                return data
+        return {key: blank.get(key, value) for key, value in data.items()}
+
+    async def events(self, after: str) -> AsyncIterator[ServerSentEvent]:
+        finished = await self._final_event()
+        if finished is not None and not await events.read(self.run_id, after, block_ms=1):
+            yield finished
             return
+        async for event in events.follow(self.run_id, after):
+            if event is not None:
+                data = await self._visible(event.data)
+                yield ServerSentEvent(json.dumps(data), event=event.type, id=event.id)
+            elif final := await self._final_event():
+                yield final
+                return
 
 
 @router.get("/{run_id}/events")
 async def stream_run(
     run_id: UUID,
     ctx: ReadCtx,
-    last_event_id: Annotated[str, Header(pattern=r"^\d{1,20}(-\d{1,20})?$")] = "0",
+    last_event_id: LastEventId = "0",
 ) -> EventSourceResponse:
     await _detail(ctx, run_id)
+    return await stream_events(ctx, AgentRun, run_id, last_event_id)
+
+
+async def stream_events(
+    ctx: OrgContext,
+    model: type[AgentRun] | type[WorkflowRun],
+    run_id: UUID,
+    last_event_id: str,
+) -> EventSourceResponse:
+    creator = await ctx.session.scalar(select(model.created_by).where(model.id == run_id))
+    stream = _Stream(model, ctx.org_id, run_id, ctx.user.id, own=creator == ctx.user.id)
     # A stream can stay open for minutes, so give the connection back before it starts.
     await ctx.session.close()
     return EventSourceResponse(
-        _event_stream(ctx.org_id, run_id, last_event_id),
+        stream.events(last_event_id),
         headers={"Cache-Control": "no-store, no-transform", "X-Accel-Buffering": "no"},
         ping=15,
     )

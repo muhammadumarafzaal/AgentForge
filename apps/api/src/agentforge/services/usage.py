@@ -25,6 +25,7 @@ from agentforge.models import (
     Plan,
     RunStatus,
     UsageDay,
+    WorkflowRun,
 )
 
 ALERT_PERCENT = 80
@@ -136,10 +137,18 @@ async def current_limits(
     own = await session.scalar(
         select(OrganizationQuota).where(OrganizationQuota.organization_id == org_id)
     )
-    active = await session.scalar(
+    in_progress = [RunStatus.QUEUED, RunStatus.RUNNING]
+    active_agents = await session.scalar(
         select(func.count()).where(
             AgentRun.organization_id == org_id,
-            AgentRun.status.in_([RunStatus.QUEUED, RunStatus.RUNNING]),
+            AgentRun.status.in_(in_progress),
+            # The workflow run it belongs to is counted.
+            AgentRun.node_execution_id.is_(None),
+        )
+    )
+    active_workflows = await session.scalar(
+        select(func.count()).where(
+            WorkflowRun.organization_id == org_id, WorkflowRun.status.in_(in_progress)
         )
     )
     today, runs, tokens, cost = (
@@ -155,7 +164,7 @@ async def current_limits(
         )
     ).one()
     measured: list[tuple[LimitName, Any, datetime | None]] = [
-        (LimitName.CONCURRENT_RUNS, active or 0, None),
+        (LimitName.CONCURRENT_RUNS, (active_agents or 0) + (active_workflows or 0), None),
         (LimitName.DAILY_RUNS, today, period.day_ends),
         (LimitName.MONTHLY_RUNS, runs, period.month_ends),
         (LimitName.MONTHLY_TOKENS, tokens, period.month_ends),
@@ -210,7 +219,7 @@ async def record_model_usage(
     cost: Decimal | None,
     unpriced: bool,
 ) -> None:
-    """Count one model call, in the transaction that stores its ModelInvocation."""
+    """Count one call to a model, in the transaction that stores its record."""
     await _add(
         session,
         org_id,

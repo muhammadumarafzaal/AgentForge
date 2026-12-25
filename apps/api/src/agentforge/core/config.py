@@ -61,6 +61,16 @@ class Settings(BaseSettings):
     smtp_password: SecretStr | None = None
     email_from: str = ""
 
+    # Uploaded documents. The API and the worker need access to the same storage.
+    storage_backend: Literal["local", "s3"] = "local"
+    storage_dir: Path = REPO_ROOT / "data" / "documents"
+    s3_endpoint: str = ""
+    s3_region: str = "us-east-1"
+    s3_bucket: str = ""
+    s3_access_key_id: str = ""
+    s3_secret_access_key: SecretStr | None = None
+    upload_max_mb: int = 20
+
     @field_validator("jwt_secret")
     @classmethod
     def _strong_secret(cls, value: SecretStr) -> SecretStr:

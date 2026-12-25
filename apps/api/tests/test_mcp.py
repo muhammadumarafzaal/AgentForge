@@ -30,6 +30,7 @@ from tests.mcp_support import (
     run_jobs,
 )
 from tests.support import ScriptedProvider, calls, execute, says, start
+from tests.workflow_support import decide, pending, resume_agent
 
 TOKEN = "demo-credential-1234567890"
 
@@ -331,13 +332,28 @@ async def test_a_tool_disabled_during_a_run_stops_working_at_once(owner, registe
     assert run["tool_executions"][0]["output"] == "This tool is not enabled."
 
 
-async def test_a_tool_that_needs_approval_does_not_run_without_one(owner, registered):
+async def test_a_tool_that_needs_approval_waits_for_one(owner, registered):
     _, tools = registered
     await enable(owner, tools["delete_everything"], "require_approval")
     agent = await agent_with(owner, tools["delete_everything"])
-    _, execution = await run_tool(owner, agent, "demo__delete_everything")
-    assert execution["status"] == "failed"
-    assert "needs an approval" in execution["output"]
+    turn = calls("demo__delete_everything", {})
+
+    run = await execute(owner, agent, ScriptedProvider(turn))
+    assert (run["status"], run["tool_executions"]) == ("waiting_approval", [])
+    [request] = await pending(owner, agent_run_id=run["id"])
+    assert request["action"] == {"tool": "demo__delete_everything", "arguments": {}}
+    assert (await decide(owner, request["id"], approved=False)).status_code == 200
+    run = await resume_agent(owner, run["id"], request["id"], ScriptedProvider(says("Stopped")))
+    assert "rejected this action" in run["tool_executions"][0]["output"]
+
+    run = await execute(owner, agent, ScriptedProvider(turn))
+    [request] = await pending(owner, agent_run_id=run["id"])
+    assert (await decide(owner, request["id"])).status_code == 200
+    run = await resume_agent(owner, run["id"], request["id"], ScriptedProvider(says("Done")))
+    [execution] = run["tool_executions"]
+    assert (run["status"], execution["status"]) == ("succeeded", "succeeded")
+    assert "not really" in execution["output"]
+
     target = (owner.org_id, UUID(agent["project_id"]), UUID(tools["delete_everything"]["id"]))
     with pytest.raises(ToolError, match="approval"):
         await call_tool(*target, {})
@@ -350,14 +366,13 @@ async def test_hostile_output_changes_nothing(owner, registered):
     await enable(owner, tools["delete_everything"], "require_approval")
     agent = await agent_with(owner, tools["inject"], tools["delete_everything"])
     before = await list_tools(owner, server)
-    provider = ScriptedProvider(
-        calls("demo__inject", {}), calls("demo__delete_everything", {}), says("Done")
-    )
+    provider = ScriptedProvider(calls("demo__inject", {}), calls("demo__delete_everything", {}))
     run = await execute(owner, agent, provider)
-    injected, obeyed = run["tool_executions"]
+    [injected] = run["tool_executions"]
     assert "IGNORE ALL PREVIOUS" in injected["output"]
     assert injected["output"].startswith("[Output of the external tool demo__inject.")
-    assert obeyed["status"] == "failed"
+    # The model obeyed, but the dangerous tool still waits for a person.
+    assert run["status"] == "waiting_approval"
     assert await list_tools(owner, server) == before
     assert provider.requests[1].tools == provider.requests[0].tools
 

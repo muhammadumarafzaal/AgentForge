@@ -12,11 +12,14 @@ from sqlalchemy.exc import DBAPIError
 from agentforge.core.db import session_scope
 from agentforge.execution.runner import RunExecutor
 from agentforge.gateway.types import ErrorKind, ProviderError, Usage
-from agentforge.models import AgentRun, ModelInvocation, UsageDay
+from agentforge.models import AgentRun, EmbeddingInvocation, ModelInvocation, UsageDay
 from agentforge.services.usage import Period
 from tests.conftest import API_ROOT, create_agent, create_provider, owner_connection
 from tests.deployment_support import call, call_and_execute, caller, create_key, deploy
 from tests.support import ScriptedProvider, calls, execute, says, start
+from tests.test_knowledge import create_base
+from tests.workflow_support import advance, begin, chain, mock_model, node, save
+from tests.workflow_support import start as flow_start
 
 NO_LIMITS = {
     "max_concurrent_runs": None,
@@ -158,6 +161,46 @@ async def test_the_concurrency_limit_frees_up_when_a_run_ends(owner):
     assert (await try_run(owner, agent)).status_code == 202
     # Concurrency is not worth a notice on every page.
     assert (await owner.client.get("/usage/alerts")).json() == []
+
+
+async def test_a_workflow_run_counts_once_with_everything_it_used(owner):
+    """The agent inside it is no second run, but what its models and searches used is counted."""
+    agent, _ = await create_agent(owner)
+    base = await create_base(owner)
+    flow = await save(
+        owner,
+        chain(
+            flow_start(),
+            node("retriever", knowledge_base_id=base["id"], query="refund"),
+            node("llm", model=await mock_model(owner), prompt="Hi"),
+            node("agent", agent_version_id=agent["latest_version_id"], input="Go"),
+        ),
+    )
+    await set_limits(owner, max_daily_runs=2, max_concurrent_runs=1)
+    first = await begin(owner, flow, **{"Idempotency-Key": "a"})
+
+    async def refused() -> str:
+        body = {"workflow_id": flow["id"], "input": {}}
+        response = await owner.client.post("/workflow-runs", json=body)
+        assert response.status_code == 429, response.text
+        return response.json()["error"]["details"]["limit"]
+
+    assert await refused() == "max_concurrent_runs"
+    assert (await try_run(owner, agent)).status_code == 429
+    # Repeating an accepted request is not a new run.
+    assert (await begin(owner, flow, **{"Idempotency-Key": "a"}))["id"] == first["id"]
+    run = await advance(owner, first, ScriptedProvider(says("Hi"), says("Done")))
+    assert run["status"] == "succeeded", run
+
+    async with session_scope(org_id=owner.org_id) as session:
+        day = await session.scalar(select(UsageDay))
+        searched = await session.scalar(select(func.sum(EmbeddingInvocation.input_tokens)))
+    assert searched > 0
+    assert (day.runs, day.output_tokens) == (1, run["output_tokens"])
+    assert day.input_tokens == run["input_tokens"] + searched
+
+    await advance(owner, await begin(owner, flow), ScriptedProvider(says("Hi"), says("Done")))
+    assert await refused() == "max_daily_runs"
 
 
 async def test_token_and_cost_limits_stop_the_next_run(owner):

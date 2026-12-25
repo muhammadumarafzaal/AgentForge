@@ -39,6 +39,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { UsageNotice } from "@/components/usage/usage-notice";
 import { useSession } from "@/lib/session";
+import { useApprovals } from "@/lib/workflow-queries";
 import { cn } from "cn";
 
 type NavItem = { href: string; label: string; icon: LucideIcon };
@@ -47,8 +48,11 @@ const NAV: NavItem[] = [
   { href: "/", label: "Overview", icon: LayoutDashboard },
   { href: "/projects", label: "Projects", icon: FolderKanban },
   { href: "/agents", label: "Agents", icon: Bot },
+  { href: "/workflows", label: "Workflow Studio", icon: Workflow },
   { href: "/runs", label: "Runs", icon: Activity },
+  { href: "/approvals", label: "Approvals", icon: ShieldCheck },
   { href: "/deployments", label: "Deployments", icon: Rocket },
+  { href: "/knowledge", label: "Knowledge Hub", icon: BookOpen },
   { href: "/mcp", label: "MCP Registry", icon: Server },
   { href: "/integrations", label: "Integrations", icon: Plug },
   { href: "/usage", label: "Usage and Billing", icon: CreditCard },
@@ -56,11 +60,19 @@ const NAV: NavItem[] = [
 ];
 
 const PLANNED: Omit<NavItem, "href">[] = [
-  { label: "Workflow Studio", icon: Workflow },
-  { label: "Knowledge Hub", icon: BookOpen },
   { label: "Evaluation Lab", icon: FlaskConical },
-  { label: "Approvals", icon: ShieldCheck },
 ];
+
+function PendingCount() {
+  const total = useApprovals({ status: "pending", limit: 1 }, { interval: 30_000 }).data?.total;
+  if (!total) return null;
+  return (
+    <span className="ml-auto rounded-full bg-warning/15 px-1.5 text-xs font-medium text-warning tabular-nums">
+      {total}
+      <span className="sr-only"> waiting</span>
+    </span>
+  );
+}
 
 function Navigation({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
@@ -84,6 +96,7 @@ function Navigation({ onNavigate }: { onNavigate?: () => void }) {
               >
                 <Icon className="size-4" aria-hidden />
                 {label}
+                {href === "/approvals" && <PendingCount />}
               </Link>
             </li>
           );
