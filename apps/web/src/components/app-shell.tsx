@@ -37,6 +37,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { UsageNotice } from "@/components/usage/usage-notice";
 import { useSession } from "@/lib/session";
 import { useApprovals } from "@/lib/workflow-queries";
 import { cn } from "cn";
@@ -50,16 +51,16 @@ const NAV: NavItem[] = [
   { href: "/workflows", label: "Workflow Studio", icon: Workflow },
   { href: "/runs", label: "Runs", icon: Activity },
   { href: "/approvals", label: "Approvals", icon: ShieldCheck },
+  { href: "/deployments", label: "Deployments", icon: Rocket },
   { href: "/knowledge", label: "Knowledge Hub", icon: BookOpen },
   { href: "/mcp", label: "MCP Registry", icon: Server },
   { href: "/integrations", label: "Integrations", icon: Plug },
+  { href: "/usage", label: "Usage and Billing", icon: CreditCard },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
 const PLANNED: Omit<NavItem, "href">[] = [
   { label: "Evaluation Lab", icon: FlaskConical },
-  { label: "Deployments", icon: Rocket },
-  { label: "Usage and Billing", icon: CreditCard },
 ];
 
 function PendingCount() {
@@ -238,6 +239,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </Button>
           <Logo />
         </div>
+        <UsageNotice />
         <main id="content" className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 md:px-8 md:py-8">
           {children}
         </main>

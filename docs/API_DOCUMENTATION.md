@@ -8,7 +8,8 @@ explains what applies to all of them.
 
 ## Authentication
 
-The API uses the session of a signed-in person. `POST /auth/register` and `POST /auth/login` set two `httpOnly`
+Programs call a deployment with an API key, as described under [Deployments](#deployments). Everything else uses the
+session of a signed-in person. `POST /auth/register` and `POST /auth/login` set two `httpOnly`
 cookies: an access token that lasts 15 minutes, and a refresh token that `POST /auth/refresh` exchanges for new
 ones.
 
@@ -32,9 +33,9 @@ What a person may do depends on their role in that organization:
 | --- | --- |
 | Viewer | read |
 | Evaluator | start and cancel runs |
-| Developer | change projects, agents, workflows and knowledge |
-| Admin | decide approvals, manage members, workspaces, model providers and MCP servers, read the audit log |
-| Owner | the same as an admin, and can make other people owners |
+| Developer | change projects, agents, workflows and knowledge, deploy and roll back |
+| Admin | decide approvals, manage members, workspaces, model providers, MCP servers, API keys and webhooks, read the audit log |
+| Owner | make other people owners, set limits for the organization |
 
 ## Errors
 
@@ -59,7 +60,7 @@ Quote `request_id` when you report a problem. It is also in the server log.
 | 404 | It does not exist, or you may not know that it does |
 | 409 | It conflicts with the current state, for example a name that is taken |
 | 422 | The request is invalid |
-| 429 | Too many requests. Wait for the number of seconds in `Retry-After` |
+| 429 | Too many requests, or `quota_exceeded`. Wait for the number of seconds in `Retry-After` |
 
 ## Lists
 
@@ -105,6 +106,48 @@ received as `Last-Event-ID` to continue after a lost connection. A run does not 
 | `run.succeeded`, `run.failed`, `run.cancelled` | `output`, `error_code`, `error_message`. The stream then ends |
 
 Events are kept for an hour after a run ends. After that the stream contains only the final event.
+
+## Deployments
+
+A deployment gives an agent a fixed address and runs exactly the version that was deployed. Create one and an API key
+under Deployments. The key is shown once. It works only on the addresses below, and only for the deployment or
+organization it was created for.
+
+```bash
+curl -s -H "Authorization: Bearer $AGENTFORGE_KEY" -H 'Content-Type: application/json' \
+  -H 'Idempotency-Key: ticket-4711' \
+  -d '{"input": "Where is my order?"}' https://agents.example.com/api/v1/deployments/support/invoke
+```
+
+| `mode` | Answer |
+| --- | --- |
+| `sync` (default) | `200` with the result. If the run takes longer than `wait_seconds`, `202` with its address in `Location` |
+| `async` | `202` at once, with the address in `Location` |
+| `stream` | Server-sent events: `run.created`, `run.started`, `text.delta`, `approval.requested`, and the final event |
+
+- `GET /deployments/{slug}/runs/{id}` and `.../events` return a run that the same key started. They need the scope
+  for reading runs.
+- `RateLimit-*` headers tell how many calls are left in the current minute.
+- A paused deployment answers `409 deployment_paused`.
+- Deploying another version and rolling back both create a new revision, so the history shows what ran at any time.
+
+## Webhooks
+
+AgentForge sends a `POST` when an agent run succeeds or fails, for one deployment or for the whole organization. The
+body holds the event type and the run's id, status, version and usage, but neither input nor output. Read those with
+the run's id.
+
+Requests are signed as described by [Standard Webhooks](https://www.standardwebhooks.com), whose libraries can verify
+them. Check the signature, and use `webhook-id` to ignore an event that arrives twice. Any `2xx` answer counts as
+received. Otherwise there are five more attempts within about nine hours. After 20 failures in a row the webhook is
+turned off. After a change of the secret, requests carry signatures of the old and the new one for 24 hours.
+
+## Limits
+
+`GET /usage` returns what the organization used today and this month next to its limits: runs in progress, runs per
+day, and runs, tokens and cost per month. When one is reached, new runs get `429 quota_exceeded` with the limit and the
+time it resets. Runs that have started continue, so tokens and cost can end a little above their limit. A workflow run
+counts as one run, whatever it starts.
 
 ## Approvals
 

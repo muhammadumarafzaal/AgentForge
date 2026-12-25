@@ -15,7 +15,10 @@ include `organization_id`, so they cannot cross tenants. The diagram leaves out 
 erDiagram
   agents ||--o{ agent_runs : agent_id
   agent_versions ||--o{ agent_runs : agent_version_id
+  api_keys o|--o{ agent_runs : api_key_id
   users o|--o{ agent_runs : created_by
+  deployments o|--o{ agent_runs : deployment_id
+  deployment_revisions o|--o{ agent_runs : deployment_revision_id
   node_executions o|--o{ agent_runs : node_execution_id
   projects ||--o{ agent_runs : project_id
   conversation_threads o|--o{ agent_runs : thread_id
@@ -23,6 +26,8 @@ erDiagram
   users o|--o{ agent_versions : created_by
   users o|--o{ agents : created_by
   projects ||--o{ agents : project_id
+  users o|--o{ api_keys : created_by
+  deployments o|--o{ api_keys : deployment_id
   agent_runs o|--o{ approvals : agent_run_id
   users o|--o{ approvals : decided_by
   node_executions o|--o{ approvals : node_execution_id
@@ -36,6 +41,12 @@ erDiagram
   workflow_runs ||--o{ checkpoints : run_id
   agents ||--o{ conversation_threads : agent_id
   users ||--o{ conversation_threads : created_by
+  agent_versions ||--o{ deployment_revisions : agent_version_id
+  users o|--o{ deployment_revisions : created_by
+  deployments ||--o{ deployment_revisions : deployment_id
+  agents ||--o{ deployments : agent_id
+  users o|--o{ deployments : created_by
+  projects ||--o{ deployments : project_id
   documents ||--o{ document_chunks : document_id
   documents ||--o{ document_chunks : knowledge_base_id
   users o|--o{ documents : created_by
@@ -59,6 +70,7 @@ erDiagram
   agent_runs o|--o{ model_invocations : run_id
   workflow_runs ||--o{ node_executions : run_id
   users ||--o{ organization_members : user_id
+  plans ||--o{ organization_plans : plan_id
   users o|--o{ projects : created_by
   workspaces ||--o{ projects : workspace_id
   users o|--o{ provider_credentials : created_by
@@ -68,6 +80,9 @@ erDiagram
   agent_runs o|--o{ retrieval_logs : run_id
   users o|--o{ retrieval_logs : user_id
   agent_runs ||--o{ tool_executions : run_id
+  webhook_endpoints ||--o{ webhook_deliveries : endpoint_id
+  users o|--o{ webhook_endpoints : created_by
+  deployments o|--o{ webhook_endpoints : deployment_id
   users o|--o{ workflow_runs : created_by
   projects ||--o{ workflow_runs : project_id
   workflows ||--o{ workflow_runs : workflow_id
@@ -103,6 +118,9 @@ erDiagram
 | output_tokens | INTEGER |  |  |
 | cost_usd | NUMERIC(14, 8) | yes |  |
 | idempotency_key | VARCHAR(100) | yes |  |
+| deployment_id | UUID | yes | deployments |
+| deployment_revision_id | UUID | yes | deployment_revisions |
+| api_key_id | UUID | yes | api_keys |
 | node_execution_id | UUID | yes | node_executions |
 | paused_state | BYTEA | yes |  |
 | created_by | UUID | yes | users |
@@ -136,6 +154,24 @@ erDiagram
 | archived_at | TIMESTAMP WITH TIME ZONE | yes |  |
 | organization_id | UUID |  | organizations |
 | updated_at | TIMESTAMP WITH TIME ZONE |  |  |
+| id | UUID |  |  |
+| created_at | TIMESTAMP WITH TIME ZONE |  |  |
+
+### api_keys
+
+| Column | Type | Null | References |
+| --- | --- | --- | --- |
+| name | VARCHAR(120) |  |  |
+| prefix | VARCHAR(20) |  |  |
+| key_hash | VARCHAR(64) |  |  |
+| scopes | JSONB |  |  |
+| deployment_id | UUID | yes | deployments |
+| requests_per_minute | INTEGER |  |  |
+| created_by | UUID | yes | users |
+| expires_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| last_used_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| revoked_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| organization_id | UUID |  | organizations |
 | id | UUID |  |  |
 | created_at | TIMESTAMP WITH TIME ZONE |  |  |
 
@@ -238,6 +274,36 @@ erDiagram
 | agent_id | UUID |  | agents |
 | title | VARCHAR(120) |  |  |
 | created_by | UUID |  | users |
+| organization_id | UUID |  | organizations |
+| updated_at | TIMESTAMP WITH TIME ZONE |  |  |
+| id | UUID |  |  |
+| created_at | TIMESTAMP WITH TIME ZONE |  |  |
+
+### deployment_revisions
+
+| Column | Type | Null | References |
+| --- | --- | --- | --- |
+| deployment_id | UUID |  | deployments |
+| number | INTEGER |  |  |
+| agent_version_id | UUID |  | agent_versions |
+| rollback_of | INTEGER | yes |  |
+| note | VARCHAR(500) |  |  |
+| created_by | UUID | yes | users |
+| organization_id | UUID |  | organizations |
+| id | UUID |  |  |
+| created_at | TIMESTAMP WITH TIME ZONE |  |  |
+
+### deployments
+
+| Column | Type | Null | References |
+| --- | --- | --- | --- |
+| project_id | UUID |  | projects |
+| agent_id | UUID |  | agents |
+| name | VARCHAR(120) |  |  |
+| slug | VARCHAR(63) |  |  |
+| status | VARCHAR(32) |  |  |
+| requests_per_minute | INTEGER |  |  |
+| created_by | UUID | yes | users |
 | organization_id | UUID |  | organizations |
 | updated_at | TIMESTAMP WITH TIME ZONE |  |  |
 | id | UUID |  |  |
@@ -516,11 +582,50 @@ erDiagram
 | id | UUID |  |  |
 | created_at | TIMESTAMP WITH TIME ZONE |  |  |
 
+### organization_plans
+
+| Column | Type | Null | References |
+| --- | --- | --- | --- |
+| plan_id | UUID |  | plans |
+| organization_id | UUID |  | organizations |
+| id | UUID |  |  |
+| created_at | TIMESTAMP WITH TIME ZONE |  |  |
+
+### organization_quotas
+
+| Column | Type | Null | References |
+| --- | --- | --- | --- |
+| max_concurrent_runs | INTEGER | yes |  |
+| max_daily_runs | INTEGER | yes |  |
+| max_monthly_runs | INTEGER | yes |  |
+| max_monthly_tokens | BIGINT | yes |  |
+| max_monthly_cost_usd | NUMERIC(12, 2) | yes |  |
+| organization_id | UUID |  | organizations |
+| updated_at | TIMESTAMP WITH TIME ZONE |  |  |
+| id | UUID |  |  |
+| created_at | TIMESTAMP WITH TIME ZONE |  |  |
+
 ### organizations
 
 | Column | Type | Null | References |
 | --- | --- | --- | --- |
 | name | VARCHAR(120) |  |  |
+| updated_at | TIMESTAMP WITH TIME ZONE |  |  |
+| id | UUID |  |  |
+| created_at | TIMESTAMP WITH TIME ZONE |  |  |
+
+### plans
+
+| Column | Type | Null | References |
+| --- | --- | --- | --- |
+| key | VARCHAR(40) |  |  |
+| name | VARCHAR(120) |  |  |
+| is_default | BOOLEAN |  |  |
+| max_concurrent_runs | INTEGER | yes |  |
+| max_daily_runs | INTEGER | yes |  |
+| max_monthly_runs | INTEGER | yes |  |
+| max_monthly_tokens | BIGINT | yes |  |
+| max_monthly_cost_usd | NUMERIC(12, 2) | yes |  |
 | updated_at | TIMESTAMP WITH TIME ZONE |  |  |
 | id | UUID |  |  |
 | created_at | TIMESTAMP WITH TIME ZONE |  |  |
@@ -587,6 +692,20 @@ erDiagram
 | id | UUID |  |  |
 | created_at | TIMESTAMP WITH TIME ZONE |  |  |
 
+### usage_days
+
+| Column | Type | Null | References |
+| --- | --- | --- | --- |
+| day | DATE |  |  |
+| runs | INTEGER |  |  |
+| input_tokens | BIGINT |  |  |
+| output_tokens | BIGINT |  |  |
+| cost_usd | NUMERIC(18, 8) |  |  |
+| unpriced_calls | INTEGER |  |  |
+| organization_id | UUID |  | organizations |
+| id | UUID |  |  |
+| created_at | TIMESTAMP WITH TIME ZONE |  |  |
+
 ### users
 
 | Column | Type | Null | References |
@@ -595,6 +714,44 @@ erDiagram
 | name | VARCHAR(120) |  |  |
 | password_hash | VARCHAR(255) |  |  |
 | is_active | BOOLEAN |  |  |
+| updated_at | TIMESTAMP WITH TIME ZONE |  |  |
+| id | UUID |  |  |
+| created_at | TIMESTAMP WITH TIME ZONE |  |  |
+
+### webhook_deliveries
+
+| Column | Type | Null | References |
+| --- | --- | --- | --- |
+| endpoint_id | UUID |  | webhook_endpoints |
+| event_id | UUID |  |  |
+| event_type | VARCHAR(60) |  |  |
+| payload | JSONB |  |  |
+| status | VARCHAR(32) |  |  |
+| attempts | INTEGER |  |  |
+| next_attempt_at | TIMESTAMP WITH TIME ZONE |  |  |
+| last_attempt_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| response_status | INTEGER | yes |  |
+| response_excerpt | VARCHAR(1000) | yes |  |
+| error_message | VARCHAR(500) | yes |  |
+| organization_id | UUID |  | organizations |
+| id | UUID |  |  |
+| created_at | TIMESTAMP WITH TIME ZONE |  |  |
+
+### webhook_endpoints
+
+| Column | Type | Null | References |
+| --- | --- | --- | --- |
+| url | VARCHAR(500) |  |  |
+| events | JSONB |  |  |
+| deployment_id | UUID | yes | deployments |
+| encrypted_secret | BYTEA |  |  |
+| encrypted_previous_secret | BYTEA | yes |  |
+| previous_secret_expires_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| enabled | BOOLEAN |  |  |
+| consecutive_failures | INTEGER |  |  |
+| auto_disabled_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| created_by | UUID | yes | users |
+| organization_id | UUID |  | organizations |
 | updated_at | TIMESTAMP WITH TIME ZONE |  |  |
 | id | UUID |  |  |
 | created_at | TIMESTAMP WITH TIME ZONE |  |  |

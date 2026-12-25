@@ -40,8 +40,12 @@ Redis are bound to `127.0.0.1` and the API is not published at all: the web cont
 8. **Documents.** The API and the worker need the same storage. Compose shares a volume. On several machines, set
    `STORAGE_BACKEND=s3` and the `S3_*` settings for any S3-compatible service. S3 is tested against a local
    stand-in only, not against a real service.
-9. **Web image.** The API address is fixed when the image is built:
-   `docker build --build-arg API_INTERNAL_URL=http://api.internal:8000 apps/web`.
+9. **Webhooks.** Leave `WEBHOOK_ALLOWED_HOSTS` empty unless a trusted receiver runs on your private network. The worker
+   needs outbound `https` access.
+10. **Plans.** The default plan has no limits. Before you let other people sign up, set some with
+    `python scripts/plans.py`, which also assigns plans to organizations.
+11. **Web image.** The API address is fixed when the image is built:
+    `docker build --build-arg API_INTERNAL_URL=http://api.internal:8000 apps/web`.
 
 ## Health
 

@@ -29,7 +29,7 @@ from agentforge.execution.graph import (
     build_agent_graph,
 )
 from agentforge.execution.memory import load_history, recall
-from agentforge.execution.router import Attempt, ModelRouter, invocation, load_candidates
+from agentforge.execution.router import Attempt, ModelRouter, load_candidates, record_attempt
 from agentforge.execution.toolbox import BoundTool, ToolContext, load_tools
 from agentforge.execution.tools import ToolError, validate_arguments
 from agentforge.gateway.factory import build_provider
@@ -58,6 +58,7 @@ from agentforge.services.approvals import (
     cancel_idle_agent_run,
     latest_approval,
 )
+from agentforge.services.webhooks import add_run_event, send_soon
 
 log = structlog.get_logger()
 
@@ -310,8 +311,7 @@ class RunExecutor:
         candidate, usage, error = attempt.candidate, attempt.usage, attempt.error
         self._input_tokens += usage.input_tokens
         self._output_tokens += usage.output_tokens
-        used_tokens = bool(usage.input_tokens or usage.output_tokens)
-        if attempt.cost is None and (used_tokens or error is None):
+        if attempt.unpriced:
             self._cost = None
         elif self._cost is not None and attempt.cost is not None:
             self._cost += attempt.cost
@@ -320,8 +320,8 @@ class RunExecutor:
             self._iteration += 1
         iteration = self._iteration + (error is not None)
         async with session_scope(org_id=self.org_id) as session:
-            session.add(
-                invocation(attempt, org_id=self.org_id, iteration=iteration, run_id=self.run_id)
+            await record_attempt(
+                session, attempt, org_id=self.org_id, iteration=iteration, run_id=self.run_id
             )
             await session.commit()
         await events.publish(
@@ -430,7 +430,7 @@ class RunExecutor:
             values["is_mock"] = self._is_mock or mock_search
             if self._cost is not None:
                 values["cost_usd"] = None if search_cost is None else self._cost + search_cost
-            await session.execute(
+            run = await session.scalar(
                 update(AgentRun)
                 .where(AgentRun.id == self.run_id, AgentRun.status == RunStatus.RUNNING)
                 .values(
@@ -441,9 +441,12 @@ class RunExecutor:
                     finished_at=datetime.now(UTC),
                     **values,
                 )
+                .returning(AgentRun)
             )
+            deliveries = await add_run_event(session, run) if run else []
             await session.commit()
         await events.publish(
             self.run_id, f"run.{status}", output=output, error_code=code, error_message=message
         )
+        await send_soon(self.org_id, deliveries)
         log.info("run_finished", run_id=str(self.run_id), status=status, error_code=code)

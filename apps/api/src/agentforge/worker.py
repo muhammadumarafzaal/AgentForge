@@ -22,6 +22,8 @@ from agentforge.knowledge.ingestion import ingest_document
 from agentforge.models import User
 from agentforge.services.approvals import expire, notify_workflow
 from agentforge.services.email import deliver, enqueue_email
+from agentforge.services.webhooks import deliver as attempt_delivery
+from agentforge.services.webhooks import enqueue_due
 from agentforge.workflows.executor import WorkflowExecutor
 
 log = structlog.get_logger()
@@ -57,6 +59,14 @@ async def send_password_reset(_ctx: dict[str, Any], email: str) -> None:
         f"this link within 30 minutes:\n\n{get_settings().web_origin}/reset#{token}\n\n"
         "If this was not you, ignore this message. Your password has not changed.\n",
     )
+
+
+async def deliver_webhook(_ctx: dict[str, Any], org_id: str, delivery_id: str) -> None:
+    await attempt_delivery(UUID(org_id), UUID(delivery_id))
+
+
+async def send_due_webhooks(_ctx: dict[str, Any]) -> None:
+    await enqueue_due()
 
 
 async def resume_agent(_ctx: dict[str, Any], org_id: str, run_id: str, approval_id: str) -> None:
@@ -111,9 +121,13 @@ class WorkerSettings:
         check_mcp_server,
         try_mcp_tool,
         ingest,
+        deliver_webhook,
     ]
-    # Hourly. arq declares the context as a keyword argument, which it never uses as one.
-    cron_jobs = [cron(purge_memories, minute=17)]  # type: ignore[arg-type]
+    # arq declares the context as a keyword argument, which it never uses as one.
+    cron_jobs = [
+        cron(purge_memories, minute=17),  # type: ignore[arg-type]
+        cron(send_due_webhooks, second={0, 30}),  # type: ignore[arg-type]
+    ]
     on_startup = startup
     on_shutdown = shutdown
     redis_settings = RedisSettings.from_dsn(get_settings().redis_url)

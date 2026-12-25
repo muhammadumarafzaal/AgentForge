@@ -341,6 +341,8 @@ class RunSummaryOut(BaseModel):
     created_at: datetime
     started_at: datetime | None
     finished_at: datetime | None
+    # Set when an API key called a deployment.
+    deployment_id: UUID | None
 
 
 class InvocationOut(Output):
