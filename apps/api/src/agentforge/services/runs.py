@@ -40,11 +40,12 @@ async def _accepted_before(session: AsyncSession, run: AgentRun) -> AgentRun | N
     return earlier
 
 
-async def submit_run(session: AsyncSession, run: AgentRun) -> UUID:
+async def submit_run(session: AsyncSession, run: AgentRun, *, queue: bool = True) -> UUID:
     """Store and queue a new run. Every agent run that a person, an API key or a job asks for goes
     through here, because this is where quotas are enforced.
 
-    Returns the id of the earlier run when the request repeats its idempotency key.
+    Returns the id of the earlier run when the request repeats its idempotency key. With
+    `queue=False` the caller executes the run itself, and commits it together with its own changes.
     """
     await lock_usage(session, run.organization_id)
     if earlier := await _accepted_before(session, run):
@@ -63,6 +64,8 @@ async def submit_run(session: AsyncSession, run: AgentRun) -> UUID:
         raise Conflict(
             "This conversation is still waiting for an answer.", code="thread_busy"
         ) from None
+    if not queue:
+        return run.id
     await session.commit()
     try:
         await enqueue_run(run.organization_id, run.id)

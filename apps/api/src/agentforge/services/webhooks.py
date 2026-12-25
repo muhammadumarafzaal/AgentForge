@@ -125,7 +125,8 @@ async def add_run_event(session: AsyncSession, run: AgentRun) -> list[UUID]:
     the API for them.
     """
     event_type = _RUN_EVENTS.get(run.status)
-    if event_type is None:
+    # An experiment would announce hundreds of runs that nobody waits for.
+    if event_type is None or run.experiment_id is not None:
         return []
     version = await session.scalar(
         select(AgentVersion.number).where(AgentVersion.id == run.agent_version_id)

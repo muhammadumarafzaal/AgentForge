@@ -338,6 +338,8 @@ class RunSummaryOut(BaseModel):
     input_tokens: int
     output_tokens: int
     cost_usd: Decimal | None
+    # The experiment that started this run.
+    experiment_id: UUID | None = None
     created_at: datetime
     started_at: datetime | None
     finished_at: datetime | None

@@ -16,6 +16,7 @@ from agentforge.core.db import get_engine, session_scope
 from agentforge.core.logging import configure_logging
 from agentforge.core.redis import get_redis
 from agentforge.core.security import create_reset_token, decrypt_secret
+from agentforge.evaluation.runner import ExperimentExecutor
 from agentforge.execution.mcp.jobs import check_mcp_server, try_mcp_tool
 from agentforge.execution.runner import RunExecutor
 from agentforge.knowledge.ingestion import ingest_document
@@ -93,6 +94,12 @@ async def ingest(_ctx: dict[str, Any], org_id: str, document_id: str, generation
     await ingest_document(UUID(org_id), UUID(document_id), generation)
 
 
+async def run_experiment(_ctx: dict[str, Any], org_id: str, experiment_id: str) -> None:
+    structlog.contextvars.clear_contextvars()
+    structlog.contextvars.bind_contextvars(experiment_id=experiment_id)
+    await ExperimentExecutor(UUID(org_id), UUID(experiment_id)).execute()
+
+
 async def purge_memories(_ctx: dict[str, Any]) -> None:
     async with session_scope() as session:
         purged = await session.scalar(text("SELECT purge_expired_memories()"))
@@ -121,6 +128,7 @@ class WorkerSettings:
         check_mcp_server,
         try_mcp_tool,
         ingest,
+        run_experiment,
         deliver_webhook,
     ]
     # arq declares the context as a keyword argument, which it never uses as one.

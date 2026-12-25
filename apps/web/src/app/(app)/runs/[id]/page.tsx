@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { toast } from "sonner";
 
 import { PendingApprovals } from "@/components/approvals/approval-card";
+import { AddToDataset } from "@/components/evaluation/add-to-dataset";
 import { Citations } from "@/components/knowledge/citations";
 import { MockBadge, StatusLabel } from "@/components/run-status";
 import { Timeline } from "@/components/runs/timeline";
@@ -77,15 +78,31 @@ export default function RunPage() {
                 </Link>
               </>
             )}
+            {run.experiment_id && (
+              <>
+                {" · "}
+                <Link
+                  href={`/evaluation/experiments/${run.experiment_id}`}
+                  className="hover:underline"
+                >
+                  Part of an experiment
+                </Link>
+              </>
+            )}
           </>
         }
         actions={
-          !run.finished_at &&
-          can("agents:run") && (
-            <Button variant="outline" disabled={cancel.isPending} onClick={() => cancel.mutate()}>
-              Stop run
-            </Button>
-          )
+          run.finished_at
+            ? can("evaluations:write") && <AddToDataset run={run} />
+            : can("agents:run") && (
+                <Button
+                  variant="outline"
+                  disabled={cancel.isPending}
+                  onClick={() => cancel.mutate()}
+                >
+                  Stop run
+                </Button>
+              )
         }
       />
       <div className="space-y-8">

@@ -19,6 +19,7 @@ erDiagram
   users o|--o{ agent_runs : created_by
   deployments o|--o{ agent_runs : deployment_id
   deployment_revisions o|--o{ agent_runs : deployment_revision_id
+  experiments o|--o{ agent_runs : experiment_id
   node_executions o|--o{ agent_runs : node_execution_id
   projects ||--o{ agent_runs : project_id
   conversation_threads o|--o{ agent_runs : thread_id
@@ -41,6 +42,11 @@ erDiagram
   workflow_runs ||--o{ checkpoints : run_id
   agents ||--o{ conversation_threads : agent_id
   users ||--o{ conversation_threads : created_by
+  dataset_versions ||--o{ dataset_examples : dataset_version_id
+  users o|--o{ dataset_versions : created_by
+  datasets ||--o{ dataset_versions : dataset_id
+  users o|--o{ datasets : created_by
+  projects ||--o{ datasets : project_id
   agent_versions ||--o{ deployment_revisions : agent_version_id
   users o|--o{ deployment_revisions : created_by
   deployments ||--o{ deployment_revisions : deployment_id
@@ -51,8 +57,28 @@ erDiagram
   documents ||--o{ document_chunks : knowledge_base_id
   users o|--o{ documents : created_by
   knowledge_bases ||--o{ documents : knowledge_base_id
+  experiment_results o|--o{ embedding_invocations : experiment_result_id
   node_executions o|--o{ embedding_invocations : node_execution_id
   agent_runs o|--o{ embedding_invocations : run_id
+  evaluator_versions ||--o{ evaluation_scores : evaluator_version_id
+  experiment_results ||--o{ evaluation_scores : result_id
+  users o|--o{ evaluator_versions : created_by
+  evaluators ||--o{ evaluator_versions : evaluator_id
+  users o|--o{ evaluators : created_by
+  projects ||--o{ evaluators : project_id
+  evaluator_versions ||--o{ experiment_evaluators : evaluator_version_id
+  experiments ||--o{ experiment_evaluators : experiment_id
+  dataset_examples ||--o{ experiment_results : example_id
+  experiments ||--o{ experiment_results : experiment_id
+  agent_runs o|--o{ experiment_results : run_id
+  experiment_variants ||--o{ experiment_results : variant_id
+  agent_versions ||--o{ experiment_variants : agent_version_id
+  experiments ||--o{ experiment_variants : experiment_id
+  users o|--o{ experiments : created_by
+  dataset_versions ||--o{ experiments : dataset_version_id
+  projects ||--o{ experiments : project_id
+  experiment_results ||--o{ human_ratings : result_id
+  users o|--o{ human_ratings : user_id
   users o|--o{ invitations : invited_by
   users o|--o{ knowledge_bases : created_by
   projects ||--o{ knowledge_bases : project_id
@@ -66,6 +92,7 @@ erDiagram
   agent_runs o|--o{ memory_entries : source_run_id
   users o|--o{ memory_entries : user_id
   model_providers ||--o{ model_catalog : provider_id
+  experiment_results o|--o{ model_invocations : experiment_result_id
   node_executions o|--o{ model_invocations : node_execution_id
   agent_runs o|--o{ model_invocations : run_id
   workflow_runs ||--o{ node_executions : run_id
@@ -122,6 +149,7 @@ erDiagram
 | deployment_revision_id | UUID | yes | deployment_revisions |
 | api_key_id | UUID | yes | api_keys |
 | node_execution_id | UUID | yes | node_executions |
+| experiment_id | UUID | yes | experiments |
 | paused_state | BYTEA | yes |  |
 | created_by | UUID | yes | users |
 | started_at | TIMESTAMP WITH TIME ZONE | yes |  |
@@ -279,6 +307,49 @@ erDiagram
 | id | UUID |  |  |
 | created_at | TIMESTAMP WITH TIME ZONE |  |  |
 
+### dataset_examples
+
+| Column | Type | Null | References |
+| --- | --- | --- | --- |
+| dataset_version_id | UUID |  | dataset_versions |
+| position | INTEGER |  |  |
+| input | TEXT |  |  |
+| expected_output | TEXT | yes |  |
+| expected_tools | JSONB | yes |  |
+| expected_sources | TEXT[] | yes |  |
+| tags | VARCHAR(60)[] |  |  |
+| metadata | JSONB |  |  |
+| organization_id | UUID |  | organizations |
+| id | UUID |  |  |
+| created_at | TIMESTAMP WITH TIME ZONE |  |  |
+
+### dataset_versions
+
+| Column | Type | Null | References |
+| --- | --- | --- | --- |
+| dataset_id | UUID |  | datasets |
+| number | INTEGER |  |  |
+| note | VARCHAR(500) |  |  |
+| example_count | INTEGER |  |  |
+| created_by | UUID | yes | users |
+| organization_id | UUID |  | organizations |
+| id | UUID |  |  |
+| created_at | TIMESTAMP WITH TIME ZONE |  |  |
+
+### datasets
+
+| Column | Type | Null | References |
+| --- | --- | --- | --- |
+| project_id | UUID |  | projects |
+| name | VARCHAR(120) |  |  |
+| description | VARCHAR(2000) |  |  |
+| created_by | UUID | yes | users |
+| archived_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| organization_id | UUID |  | organizations |
+| updated_at | TIMESTAMP WITH TIME ZONE |  |  |
+| id | UUID |  |  |
+| created_at | TIMESTAMP WITH TIME ZONE |  |  |
+
 ### deployment_revisions
 
 | Column | Type | Null | References |
@@ -360,8 +431,9 @@ erDiagram
 
 | Column | Type | Null | References |
 | --- | --- | --- | --- |
-| knowledge_base_id | UUID |  |  |
+| knowledge_base_id | UUID | yes |  |
 | document_id | UUID | yes |  |
+| experiment_result_id | UUID | yes | experiment_results |
 | provider_id | UUID |  |  |
 | run_id | UUID | yes | agent_runs |
 | node_execution_id | UUID | yes | node_executions |
@@ -376,6 +448,125 @@ erDiagram
 | cost_usd | NUMERIC(14, 8) | yes |  |
 | latency_ms | INTEGER |  |  |
 | organization_id | UUID |  | organizations |
+| id | UUID |  |  |
+| created_at | TIMESTAMP WITH TIME ZONE |  |  |
+
+### evaluation_scores
+
+| Column | Type | Null | References |
+| --- | --- | --- | --- |
+| result_id | UUID |  | experiment_results |
+| evaluator_version_id | UUID |  | evaluator_versions |
+| metric | VARCHAR(40) |  |  |
+| status | VARCHAR(32) |  |  |
+| value | DOUBLE PRECISION | yes |  |
+| explanation | TEXT | yes |  |
+| error_code | VARCHAR(60) | yes |  |
+| is_mock | BOOLEAN |  |  |
+| provider_kind | VARCHAR(32) | yes |  |
+| model | VARCHAR(200) | yes |  |
+| prompt_version | INTEGER | yes |  |
+| organization_id | UUID |  | organizations |
+| id | UUID |  |  |
+| created_at | TIMESTAMP WITH TIME ZONE |  |  |
+
+### evaluator_versions
+
+| Column | Type | Null | References |
+| --- | --- | --- | --- |
+| evaluator_id | UUID |  | evaluators |
+| number | INTEGER |  |  |
+| config | JSONB |  |  |
+| created_by | UUID | yes | users |
+| organization_id | UUID |  | organizations |
+| id | UUID |  |  |
+| created_at | TIMESTAMP WITH TIME ZONE |  |  |
+
+### evaluators
+
+| Column | Type | Null | References |
+| --- | --- | --- | --- |
+| project_id | UUID |  | projects |
+| name | VARCHAR(120) |  |  |
+| description | VARCHAR(2000) |  |  |
+| created_by | UUID | yes | users |
+| archived_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| organization_id | UUID |  | organizations |
+| updated_at | TIMESTAMP WITH TIME ZONE |  |  |
+| id | UUID |  |  |
+| created_at | TIMESTAMP WITH TIME ZONE |  |  |
+
+### experiment_evaluators
+
+| Column | Type | Null | References |
+| --- | --- | --- | --- |
+| experiment_id | UUID |  | experiments |
+| evaluator_version_id | UUID |  | evaluator_versions |
+| position | INTEGER |  |  |
+| organization_id | UUID |  | organizations |
+| id | UUID |  |  |
+| created_at | TIMESTAMP WITH TIME ZONE |  |  |
+
+### experiment_results
+
+| Column | Type | Null | References |
+| --- | --- | --- | --- |
+| experiment_id | UUID |  | experiments |
+| variant_id | UUID |  | experiment_variants |
+| example_id | UUID |  | dataset_examples |
+| status | VARCHAR(32) |  |  |
+| run_id | UUID | yes | agent_runs |
+| error_code | VARCHAR(60) | yes |  |
+| error_message | VARCHAR(1000) | yes |  |
+| finished_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| organization_id | UUID |  | organizations |
+| id | UUID |  |  |
+| created_at | TIMESTAMP WITH TIME ZONE |  |  |
+
+### experiment_variants
+
+| Column | Type | Null | References |
+| --- | --- | --- | --- |
+| experiment_id | UUID |  | experiments |
+| agent_version_id | UUID |  | agent_versions |
+| position | INTEGER |  |  |
+| organization_id | UUID |  | organizations |
+| id | UUID |  |  |
+| created_at | TIMESTAMP WITH TIME ZONE |  |  |
+
+### experiments
+
+| Column | Type | Null | References |
+| --- | --- | --- | --- |
+| project_id | UUID |  | projects |
+| dataset_version_id | UUID |  | dataset_versions |
+| name | VARCHAR(120) |  |  |
+| status | VARCHAR(32) |  |  |
+| concurrency | INTEGER |  |  |
+| gate | JSONB |  |  |
+| passed | BOOLEAN | yes |  |
+| status_message | VARCHAR(1000) | yes |  |
+| claim | UUID | yes |  |
+| lease_expires_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| stretch | INTEGER |  |  |
+| created_by | UUID | yes | users |
+| started_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| finished_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| organization_id | UUID |  | organizations |
+| updated_at | TIMESTAMP WITH TIME ZONE |  |  |
+| id | UUID |  |  |
+| created_at | TIMESTAMP WITH TIME ZONE |  |  |
+
+### human_ratings
+
+| Column | Type | Null | References |
+| --- | --- | --- | --- |
+| result_id | UUID |  | experiment_results |
+| user_id | UUID | yes | users |
+| rating | INTEGER |  |  |
+| comment | VARCHAR(2000) |  |  |
+| organization_id | UUID |  | organizations |
+| updated_at | TIMESTAMP WITH TIME ZONE |  |  |
 | id | UUID |  |  |
 | created_at | TIMESTAMP WITH TIME ZONE |  |  |
 
@@ -513,6 +704,7 @@ erDiagram
 | --- | --- | --- | --- |
 | run_id | UUID | yes | agent_runs |
 | node_execution_id | UUID | yes | node_executions |
+| experiment_result_id | UUID | yes | experiment_results |
 | provider_id | UUID |  |  |
 | provider_kind | VARCHAR(32) |  |  |
 | model | VARCHAR(200) |  |  |

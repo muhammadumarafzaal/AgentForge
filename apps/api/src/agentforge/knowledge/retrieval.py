@@ -101,11 +101,11 @@ async def retrieve(
         targets = [await load_target(session, base) for base in bases] if by_vector else []
 
     vectors: dict[UUID, list[float]] = {}
-    for target in targets:
+    for base, target in zip(bases, targets, strict=False):
         async with Embedder(
             target, run_id=run_id, node_execution_id=node_execution_id, factory=embedder_factory
         ) as embedder:
-            vectors[target.knowledge_base_id] = (await embedder.embed([query], "query"))[0]
+            vectors[base.id] = (await embedder.embed([query], "query"))[0]
 
     numbers = {} if numbers is None else numbers
     async with session_scope(org_id=identity.org_id) as session:

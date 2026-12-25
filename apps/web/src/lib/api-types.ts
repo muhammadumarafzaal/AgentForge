@@ -662,7 +662,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Runs */
+        /**
+         * List Runs
+         * @description Runs of experiments are listed only for a given experiment.
+         */
         get: operations["list_runs_api_v1_agent_runs_get"];
         put?: never;
         /** Start Run */
@@ -1717,6 +1720,421 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/datasets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Datasets */
+        get: operations["list_datasets_api_v1_datasets_get"];
+        put?: never;
+        /**
+         * Create Dataset
+         * @description Create a dataset. Its first version has no examples.
+         */
+        post: operations["create_dataset_api_v1_datasets_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/datasets/import-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Import
+         * @description Read a file, sent as the raw request body, without saving anything.
+         *
+         *     Rows with a problem are listed with the reason. The usable ones can be saved as a new version.
+         */
+        post: operations["preview_import_api_v1_datasets_import_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/datasets/{dataset_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Dataset */
+        get: operations["read_dataset_api_v1_datasets__dataset_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Dataset */
+        patch: operations["update_dataset_api_v1_datasets__dataset_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/datasets/{dataset_id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Versions */
+        get: operations["list_versions_api_v1_datasets__dataset_id__versions_get"];
+        put?: never;
+        /**
+         * Create Version
+         * @description Save the complete list of examples as the next version. Earlier ones never change.
+         */
+        post: operations["create_version_api_v1_datasets__dataset_id__versions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/datasets/{dataset_id}/versions/{number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Version */
+        get: operations["read_version_api_v1_datasets__dataset_id__versions__number__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/datasets/{dataset_id}/examples": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Example From Run
+         * @description Save a new version with one more example, taken from a finished run.
+         *
+         *     Everyone with access to the project can read a dataset, so nothing that the run produced from
+         *     restricted documents or personal memory is copied, even for the person who started it.
+         */
+        post: operations["add_example_from_run_api_v1_datasets__dataset_id__examples_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/datasets/{dataset_id}/versions/{number}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Version
+         * @description Download the examples in a form that can be imported again.
+         */
+        get: operations["export_version_api_v1_datasets__dataset_id__versions__number__export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/evaluators": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Evaluators */
+        get: operations["list_evaluators_api_v1_evaluators_get"];
+        put?: never;
+        /** Create Evaluator */
+        post: operations["create_evaluator_api_v1_evaluators_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/evaluators/{evaluator_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Evaluator */
+        get: operations["read_evaluator_api_v1_evaluators__evaluator_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Evaluator */
+        patch: operations["update_evaluator_api_v1_evaluators__evaluator_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/evaluators/{evaluator_id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Evaluator Version
+         * @description Change the settings. Experiments that used an earlier version keep it.
+         */
+        post: operations["create_evaluator_version_api_v1_evaluators__evaluator_id__versions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/experiments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Experiments */
+        get: operations["list_experiments_api_v1_experiments_get"];
+        put?: never;
+        /**
+         * Start Experiment
+         * @description Run every example with every agent version. The runs act for the caller, and tools really
+         *     take effect.
+         */
+        post: operations["start_experiment_api_v1_experiments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/experiments/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Compare Experiments
+         * @description Compare two agent versions, given by the ids of their variants. They can belong to the same
+         *     experiment or to two experiments on the same version of a dataset.
+         */
+        get: operations["compare_experiments_api_v1_experiments_compare_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/experiments/{experiment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Experiment */
+        get: operations["read_experiment_api_v1_experiments__experiment_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/experiments/{experiment_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Experiment
+         * @description Stop the runs in progress and start no others. What has finished is kept.
+         */
+        post: operations["cancel_experiment_api_v1_experiments__experiment_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/experiments/{experiment_id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resume Experiment
+         * @description Go on with an experiment that was cancelled, paused or interrupted, or repeat what failed.
+         */
+        post: operations["resume_experiment_api_v1_experiments__experiment_id__resume_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/experiments/{experiment_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Stream Experiment
+         * @description Progress as Server-Sent Events. They carry ids and states, never what a run produced.
+         */
+        get: operations["stream_experiment_api_v1_experiments__experiment_id__events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/experiments/{experiment_id}/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Results
+         * @description The result matrix: one row per example, with the result of every agent version.
+         */
+        get: operations["list_results_api_v1_experiments__experiment_id__results_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/experiment-results/{result_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Result */
+        get: operations["read_result_api_v1_experiment_results__result_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/experiment-results/{result_id}/rating": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Rate Result
+         * @description Rate an answer, or change the caller's earlier rating of it.
+         */
+        put: operations["rate_result_api_v1_experiment_results__result_id__rating_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Review Queue
+         * @description Answers that the caller may see and has not rated yet.
+         */
+        get: operations["review_queue_api_v1_reviews_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/experiments/{experiment_id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Results
+         * @description Download every result. Answers that the caller may not read are left out and marked.
+         */
+        get: operations["export_results_api_v1_experiments__experiment_id__export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/healthz": {
         parameters: {
             query?: never;
@@ -1961,6 +2379,29 @@ export interface components {
             /** Unpriced Runs */
             unpriced_runs: number;
         };
+        /**
+         * AgreementOut
+         * @description How the ratings of a judge relate to those people gave for the same answers.
+         */
+        AgreementOut: {
+            /**
+             * Evaluator Version Id
+             * Format: uuid
+             */
+            evaluator_version_id: string;
+            /** Evaluator Name */
+            evaluator_name: string;
+            /** Ratings */
+            ratings: number;
+            /** Exact */
+            exact: number;
+            /** Within One */
+            within_one: number;
+            /** Bias */
+            bias: number;
+            /** Is Mock */
+            is_mock: boolean;
+        };
         /** ApiKeyCreatedOut */
         ApiKeyCreatedOut: {
             /**
@@ -2183,6 +2624,31 @@ export interface components {
             /** Password Recovery */
             password_recovery: boolean;
         };
+        /** AverageOut */
+        AverageOut: {
+            /**
+             * Metric
+             * @description The key of the metric.
+             */
+            metric: string;
+            /**
+             * Variant Id
+             * Format: uuid
+             */
+            variant_id: string;
+            /** Mean */
+            mean: number | null;
+            /** Scored */
+            scored: number;
+            /** Not Applicable */
+            not_applicable: number;
+            /** Missing */
+            missing: number;
+            /** Total */
+            total: number;
+            /** Is Mock */
+            is_mock: boolean;
+        };
         /**
          * CallStatus
          * @enum {string}
@@ -2242,6 +2708,117 @@ export interface components {
             /** Score */
             score?: number | null;
         };
+        /** ComparedExampleOut */
+        ComparedExampleOut: {
+            /**
+             * Example Id
+             * Format: uuid
+             */
+            example_id: string;
+            /** Position */
+            position: number;
+            /** Input Preview */
+            input_preview: string;
+            /** Baseline */
+            baseline: {
+                [key: string]: number;
+            };
+            /** Candidate */
+            candidate: {
+                [key: string]: number;
+            };
+        };
+        /** ComparedMetricOut */
+        ComparedMetricOut: {
+            /** Key */
+            key: string;
+            /** Metric */
+            metric: string;
+            /** Label */
+            label: string;
+            unit: components["schemas"]["Unit"];
+            /** Higher Is Better */
+            higher_is_better: boolean;
+            /** Evaluator Version Id */
+            evaluator_version_id?: string | null;
+            /** Evaluator Name */
+            evaluator_name?: string | null;
+            /** Pairs */
+            pairs: number;
+            /** Baseline Mean */
+            baseline_mean: number | null;
+            /** Candidate Mean */
+            candidate_mean: number | null;
+            /** Difference */
+            difference: number | null;
+            /** Interval */
+            interval: [
+                number,
+                number
+            ] | null;
+            /** Improved */
+            improved: number;
+            /** Regressed */
+            regressed: number;
+            /** Unchanged */
+            unchanged: number;
+            verdict: components["schemas"]["Verdict"];
+            /** Is Mock */
+            is_mock: boolean;
+        };
+        /** ComparisonOut */
+        ComparisonOut: {
+            /**
+             * Dataset Id
+             * Format: uuid
+             */
+            dataset_id: string;
+            /** Dataset Name */
+            dataset_name: string;
+            /** Dataset Version */
+            dataset_version: number;
+            /** Total */
+            total: number;
+            baseline: components["schemas"]["ComparisonSideOut"];
+            candidate: components["schemas"]["ComparisonSideOut"];
+            /** Metrics */
+            metrics: components["schemas"]["ComparedMetricOut"][];
+            /** Not Compared */
+            not_compared: string[];
+            /** Examples */
+            examples: components["schemas"]["ComparedExampleOut"][];
+        };
+        /** ComparisonSideOut */
+        ComparisonSideOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Agent Id
+             * Format: uuid
+             */
+            agent_id: string;
+            /** Agent Name */
+            agent_name: string;
+            /**
+             * Agent Version Id
+             * Format: uuid
+             */
+            agent_version_id: string;
+            /** Version */
+            version: number;
+            /**
+             * Experiment Id
+             * Format: uuid
+             */
+            experiment_id: string;
+            /** Experiment Name */
+            experiment_name: string;
+            /** Unanswered */
+            unanswered: number;
+        };
         /** ConditionNode */
         ConditionNode: {
             /** Id */
@@ -2274,6 +2851,30 @@ export interface components {
             timeout_seconds: number;
             config: components["schemas"]["RuleSet"];
         };
+        /** Contains */
+        Contains: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "contains";
+            /**
+             * Values
+             * @default []
+             */
+            values: string[];
+            /**
+             * Match
+             * @default all
+             * @enum {string}
+             */
+            match: "all" | "any";
+            /**
+             * Ignore Case
+             * @default true
+             */
+            ignore_case: boolean;
+        };
         /** DailyUsageOut */
         DailyUsageOut: {
             /**
@@ -2287,6 +2888,113 @@ export interface components {
             failed: number;
             /** Tokens */
             tokens: number;
+        };
+        /** DatasetIn */
+        DatasetIn: {
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /** Name */
+            name: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+        };
+        /** DatasetOut */
+        DatasetOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Archived At */
+            archived_at: string | null;
+            latest_version: components["schemas"]["DatasetVersionOut"];
+        };
+        /** DatasetVersionDetailOut */
+        DatasetVersionDetailOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Dataset Id
+             * Format: uuid
+             */
+            dataset_id: string;
+            /** Number */
+            number: number;
+            /** Note */
+            note: string;
+            /** Example Count */
+            example_count: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Examples */
+            examples: components["schemas"]["ExampleOut"][];
+        };
+        /** DatasetVersionIn */
+        DatasetVersionIn: {
+            /** Base Version */
+            base_version: number;
+            /** Examples */
+            examples: components["schemas"]["Example"][];
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
+        /** DatasetVersionOut */
+        DatasetVersionOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Dataset Id
+             * Format: uuid
+             */
+            dataset_id: string;
+            /** Number */
+            number: number;
+            /** Note */
+            note: string;
+            /** Example Count */
+            example_count: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
         };
         /** DecisionIn */
         DecisionIn: {
@@ -2632,6 +3340,349 @@ export interface components {
              */
             config: components["schemas"]["EndConfig"];
         };
+        /** EvaluatorIn */
+        EvaluatorIn: {
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /** Name */
+            name: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Config */
+            config: components["schemas"]["ExactMatch"] | components["schemas"]["Contains"] | components["schemas"]["JsonSchema"] | components["schemas"]["ToolSelection"] | components["schemas"]["ToolArguments"] | components["schemas"]["Trajectory"] | components["schemas"]["Retrieval"] | components["schemas"]["SemanticSimilarity"] | components["schemas"]["Judge"];
+        };
+        /** EvaluatorOut */
+        EvaluatorOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Archived At */
+            archived_at: string | null;
+            latest_version: components["schemas"]["EvaluatorVersionOut"];
+        };
+        /** EvaluatorVersionIn */
+        EvaluatorVersionIn: {
+            /** Config */
+            config: components["schemas"]["ExactMatch"] | components["schemas"]["Contains"] | components["schemas"]["JsonSchema"] | components["schemas"]["ToolSelection"] | components["schemas"]["ToolArguments"] | components["schemas"]["Trajectory"] | components["schemas"]["Retrieval"] | components["schemas"]["SemanticSimilarity"] | components["schemas"]["Judge"];
+        };
+        /** EvaluatorVersionOut */
+        EvaluatorVersionOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Evaluator Id
+             * Format: uuid
+             */
+            evaluator_id: string;
+            /** Number */
+            number: number;
+            /** Config */
+            config: components["schemas"]["ExactMatch"] | components["schemas"]["Contains"] | components["schemas"]["JsonSchema"] | components["schemas"]["ToolSelection"] | components["schemas"]["ToolArguments"] | components["schemas"]["Trajectory"] | components["schemas"]["Retrieval"] | components["schemas"]["SemanticSimilarity"] | components["schemas"]["Judge"];
+            /** Metrics */
+            metrics: components["schemas"]["MetricOut"][];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** ExactMatch */
+        ExactMatch: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "exact_match";
+            /**
+             * Ignore Case
+             * @default false
+             */
+            ignore_case: boolean;
+            /**
+             * Ignore Whitespace
+             * @default true
+             */
+            ignore_whitespace: boolean;
+            /**
+             * Ignore Punctuation
+             * @default false
+             */
+            ignore_punctuation: boolean;
+        };
+        /**
+         * Example
+         * @description Leaving an expectation out is different from expecting nothing: an empty list of tools means
+         *     that the agent should use none.
+         */
+        Example: {
+            /** Input */
+            input: string;
+            /** Expected Output */
+            expected_output?: string | null;
+            /** Expected Tools */
+            expected_tools?: components["schemas"]["ExpectedTool"][] | null;
+            /** Expected Sources */
+            expected_sources?: string[] | null;
+            /**
+             * Tags
+             * @default []
+             */
+            tags: string[];
+            /**
+             * Metadata
+             * @default {}
+             */
+            metadata: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+        };
+        /** ExampleOut */
+        ExampleOut: {
+            /** Input */
+            input: string;
+            /** Expected Output */
+            expected_output?: string | null;
+            /** Expected Tools */
+            expected_tools?: components["schemas"]["ExpectedTool"][] | null;
+            /** Expected Sources */
+            expected_sources?: string[] | null;
+            /**
+             * Tags
+             * @default []
+             */
+            tags: string[];
+            /**
+             * Metadata
+             * @default {}
+             */
+            metadata: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Position */
+            position: number;
+        };
+        /**
+         * ExampleResultsOut
+         * @description One row of the result matrix.
+         */
+        ExampleResultsOut: {
+            example: components["schemas"]["ExampleOut"];
+            /** Results */
+            results: components["schemas"]["ResultOut"][];
+        };
+        /** ExpectedTool */
+        ExpectedTool: {
+            /** Name */
+            name: string;
+            /** Arguments */
+            arguments?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            } | null;
+        };
+        /** ExperimentIn */
+        ExperimentIn: {
+            /** Name */
+            name: string;
+            /**
+             * Dataset Version Id
+             * Format: uuid
+             */
+            dataset_version_id: string;
+            /** Agent Version Ids */
+            agent_version_ids: string[];
+            /**
+             * Evaluator Version Ids
+             * @default []
+             */
+            evaluator_version_ids: string[];
+            /**
+             * Concurrency
+             * @default 3
+             */
+            concurrency: number;
+            /**
+             * Gate
+             * @default []
+             */
+            gate: components["schemas"]["Threshold"][];
+        };
+        /** ExperimentOut */
+        ExperimentOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /**
+             * Dataset Id
+             * Format: uuid
+             */
+            dataset_id: string;
+            /** Dataset Name */
+            dataset_name: string;
+            /**
+             * Dataset Version Id
+             * Format: uuid
+             */
+            dataset_version_id: string;
+            /** Dataset Version */
+            dataset_version: number;
+            /** Name */
+            name: string;
+            status: components["schemas"]["ExperimentStatus"];
+            /** Stalled */
+            stalled: boolean;
+            /** Passed */
+            passed: boolean | null;
+            /** Is Mock */
+            is_mock: boolean;
+            /** Variants */
+            variants: components["schemas"]["VariantOut"][];
+            /** Total */
+            total: number;
+            /** Results */
+            results: {
+                [key: string]: number;
+            };
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Started At */
+            started_at: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** Status Message */
+            status_message: string | null;
+            /** Concurrency */
+            concurrency: number;
+            /** Own */
+            own: boolean;
+            /** Metrics */
+            metrics: components["schemas"]["MetricOut"][];
+            /** Averages */
+            averages: components["schemas"]["AverageOut"][];
+            /** Gate */
+            gate: components["schemas"]["ThresholdOut"][];
+            /** Agreement */
+            agreement: components["schemas"]["AgreementOut"][];
+            /** Runs Cost Usd */
+            runs_cost_usd: string | null;
+            /** Evaluation Cost Usd */
+            evaluation_cost_usd: string | null;
+        };
+        /** ExperimentResumeIn */
+        ExperimentResumeIn: {
+            /**
+             * Retry Failed
+             * @default false
+             */
+            retry_failed: boolean;
+        };
+        /**
+         * ExperimentStatus
+         * @enum {string}
+         */
+        ExperimentStatus: "queued" | "running" | "paused" | "completed" | "failed" | "cancelled";
+        /** ExperimentSummaryOut */
+        ExperimentSummaryOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /**
+             * Dataset Id
+             * Format: uuid
+             */
+            dataset_id: string;
+            /** Dataset Name */
+            dataset_name: string;
+            /**
+             * Dataset Version Id
+             * Format: uuid
+             */
+            dataset_version_id: string;
+            /** Dataset Version */
+            dataset_version: number;
+            /** Name */
+            name: string;
+            status: components["schemas"]["ExperimentStatus"];
+            /** Stalled */
+            stalled: boolean;
+            /** Passed */
+            passed: boolean | null;
+            /** Is Mock */
+            is_mock: boolean;
+            /** Variants */
+            variants: components["schemas"]["VariantOut"][];
+            /** Total */
+            total: number;
+            /** Results */
+            results: {
+                [key: string]: number;
+            };
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Started At */
+            started_at: string | null;
+            /** Finished At */
+            finished_at: string | null;
+        };
+        /**
+         * FileFormat
+         * @enum {string}
+         */
+        FileFormat: "csv" | "json" | "jsonl";
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -2642,6 +3693,15 @@ export interface components {
          * @enum {string}
          */
         HealthStatus: "unknown" | "healthy" | "unhealthy";
+        /** ImportPreviewOut */
+        ImportPreviewOut: {
+            /** Examples */
+            examples: components["schemas"]["Example"][];
+            /** Errors */
+            errors: components["schemas"]["RowErrorOut"][];
+            /** Invalid Rows */
+            invalid_rows: number;
+        };
         /** InputField */
         InputField: {
             /** Name */
@@ -2812,7 +3872,43 @@ export interface components {
             /** @default {} */
             config: components["schemas"]["NoConfig"];
         };
+        /** JsonSchema */
+        JsonSchema: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "json_schema";
+            /** Output Schema */
+            output_schema: {
+                [key: string]: unknown;
+            };
+        };
         JsonValue: unknown;
+        /** Judge */
+        Judge: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "judge";
+            /**
+             * Criterion
+             * @enum {string}
+             */
+            criterion: "answer_relevance" | "faithfulness" | "custom";
+            /**
+             * Rubric
+             * @default
+             */
+            rubric: string;
+            model: components["schemas"]["ModelRef"];
+            /**
+             * Max Output Tokens
+             * @default 2048
+             */
+            max_output_tokens: number;
+        };
         /** KnowledgeBaseIn */
         KnowledgeBaseIn: {
             /**
@@ -3373,6 +4469,22 @@ export interface components {
              */
             retention_days: number | null;
         };
+        /** MetricOut */
+        MetricOut: {
+            /** Key */
+            key: string;
+            /** Metric */
+            metric: string;
+            /** Label */
+            label: string;
+            unit: components["schemas"]["Unit"];
+            /** Higher Is Better */
+            higher_is_better: boolean;
+            /** Evaluator Version Id */
+            evaluator_version_id?: string | null;
+            /** Evaluator Name */
+            evaluator_name?: string | null;
+        };
         /** ModelIn */
         ModelIn: {
             /**
@@ -3640,6 +4752,28 @@ export interface components {
             /** Offset */
             offset: number;
         };
+        /** Page[DatasetOut] */
+        Page_DatasetOut_: {
+            /** Items */
+            items: components["schemas"]["DatasetOut"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
+        /** Page[DatasetVersionOut] */
+        Page_DatasetVersionOut_: {
+            /** Items */
+            items: components["schemas"]["DatasetVersionOut"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
         /** Page[DeliveryOut] */
         Page_DeliveryOut_: {
             /** Items */
@@ -3666,6 +4800,39 @@ export interface components {
         Page_DocumentOut_: {
             /** Items */
             items: components["schemas"]["DocumentOut"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
+        /** Page[EvaluatorOut] */
+        Page_EvaluatorOut_: {
+            /** Items */
+            items: components["schemas"]["EvaluatorOut"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
+        /** Page[ExampleResultsOut] */
+        Page_ExampleResultsOut_: {
+            /** Items */
+            items: components["schemas"]["ExampleResultsOut"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
+        /** Page[ExperimentSummaryOut] */
+        Page_ExperimentSummaryOut_: {
+            /** Items */
+            items: components["schemas"]["ExperimentSummaryOut"][];
             /** Total */
             total: number;
             /** Limit */
@@ -3710,6 +4877,17 @@ export interface components {
         Page_ProjectOut_: {
             /** Items */
             items: components["schemas"]["ProjectOut"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
+        /** Page[ReviewItemOut] */
+        Page_ReviewItemOut_: {
+            /** Items */
+            items: components["schemas"]["ReviewItemOut"][];
             /** Total */
             total: number;
             /** Limit */
@@ -3888,7 +5066,7 @@ export interface components {
          * Permission
          * @enum {string}
          */
-        Permission: "read" | "org:manage" | "members:manage" | "workspaces:manage" | "audit:read" | "projects:write" | "providers:manage" | "agents:write" | "agents:run" | "mcp:manage" | "deployments:write" | "api_access:manage" | "approvals:decide" | "knowledge:write";
+        Permission: "read" | "org:manage" | "members:manage" | "workspaces:manage" | "audit:read" | "projects:write" | "providers:manage" | "agents:write" | "agents:run" | "mcp:manage" | "deployments:write" | "api_access:manage" | "approvals:decide" | "knowledge:write" | "evaluations:write";
         /** PlanOut */
         PlanOut: {
             /** Key */
@@ -4049,6 +5227,37 @@ export interface components {
             /** Base Url */
             base_url?: string | null;
         };
+        /** RatingIn */
+        RatingIn: {
+            /** Rating */
+            rating: number;
+            /**
+             * Comment
+             * @default
+             */
+            comment: string;
+        };
+        /** RatingOut */
+        RatingOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Rater Name */
+            rater_name: string | null;
+            /** Own */
+            own: boolean;
+            /** Rating */
+            rating: number;
+            /** Comment */
+            comment: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
         /** RegisterIn */
         RegisterIn: {
             /**
@@ -4071,6 +5280,117 @@ export interface components {
             embedding?: components["schemas"]["EmbeddingIn"] | null;
             chunking?: components["schemas"]["ChunkingIn"] | null;
         };
+        /** ResourcePatch */
+        ResourcePatch: {
+            /** Name */
+            name?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Archived */
+            archived?: boolean | null;
+        };
+        /** ResultDetailOut */
+        ResultDetailOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Variant Id
+             * Format: uuid
+             */
+            variant_id: string;
+            /** Run Id */
+            run_id: string | null;
+            status: components["schemas"]["ResultStatus"];
+            /** Error Code */
+            error_code: string | null;
+            /** Error Message */
+            error_message: string | null;
+            /** Is Mock */
+            is_mock: boolean;
+            /** Output Hidden */
+            output_hidden: boolean;
+            /** Output Preview */
+            output_preview: string | null;
+            /** Latency Ms */
+            latency_ms?: number | null;
+            /** Tokens */
+            tokens?: number | null;
+            /** Cost Usd */
+            cost_usd?: string | null;
+            /** Scores */
+            scores: components["schemas"]["ScoreOut"][];
+            /** Ratings */
+            ratings: number;
+            /** Average Rating */
+            average_rating: number | null;
+            /**
+             * Experiment Id
+             * Format: uuid
+             */
+            experiment_id: string;
+            example: components["schemas"]["ExampleOut"];
+            /** Agent Name */
+            agent_name: string;
+            /** Version */
+            version: number;
+            /** Output */
+            output: string | null;
+            /** Human Ratings */
+            human_ratings: components["schemas"]["RatingOut"][];
+            /** Evaluation Cost Usd */
+            evaluation_cost_usd: string | null;
+        };
+        /**
+         * ResultFilter
+         * @enum {string}
+         */
+        ResultFilter: "failed" | "needs_approval" | "unscored";
+        /** ResultOut */
+        ResultOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Variant Id
+             * Format: uuid
+             */
+            variant_id: string;
+            /** Run Id */
+            run_id: string | null;
+            status: components["schemas"]["ResultStatus"];
+            /** Error Code */
+            error_code: string | null;
+            /** Error Message */
+            error_message: string | null;
+            /** Is Mock */
+            is_mock: boolean;
+            /** Output Hidden */
+            output_hidden: boolean;
+            /** Output Preview */
+            output_preview: string | null;
+            /** Latency Ms */
+            latency_ms?: number | null;
+            /** Tokens */
+            tokens?: number | null;
+            /** Cost Usd */
+            cost_usd?: string | null;
+            /** Scores */
+            scores: components["schemas"]["ScoreOut"][];
+            /** Ratings */
+            ratings: number;
+            /** Average Rating */
+            average_rating: number | null;
+        };
+        /**
+         * ResultStatus
+         * @enum {string}
+         */
+        ResultStatus: "pending" | "running" | "succeeded" | "failed" | "needs_approval" | "cancelled";
         /** ResumeIn */
         ResumeIn: {
             /**
@@ -4078,6 +5398,19 @@ export interface components {
              * @default false
              */
             repeat_interrupted: boolean;
+        };
+        /** Retrieval */
+        Retrieval: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "retrieval";
+            /**
+             * K
+             * @default 5
+             */
+            k: number;
         };
         /** RetrievalSettings */
         RetrievalSettings: {
@@ -4164,6 +5497,41 @@ export interface components {
              * @default 1
              */
             backoff_seconds: number;
+        };
+        /**
+         * ReviewItemOut
+         * @description An answer to rate. Ratings of a judge are left out, so that they influence nobody.
+         */
+        ReviewItemOut: {
+            /**
+             * Result Id
+             * Format: uuid
+             */
+            result_id: string;
+            /**
+             * Experiment Id
+             * Format: uuid
+             */
+            experiment_id: string;
+            /** Experiment Name */
+            experiment_name: string;
+            /** Agent Name */
+            agent_name: string;
+            /** Version */
+            version: number;
+            /** Is Mock */
+            is_mock: boolean;
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /** Input */
+            input: string;
+            /** Expected Output */
+            expected_output: string | null;
+            /** Output */
+            output: string;
         };
         /** RevisionIn */
         RevisionIn: {
@@ -4268,6 +5636,15 @@ export interface components {
             timeout_seconds: number;
             config: components["schemas"]["RouterConfig"];
         };
+        /** RowErrorOut */
+        RowErrorOut: {
+            /** Row */
+            row: number;
+            /** Field */
+            field: string | null;
+            /** Message */
+            message: string;
+        };
         /** Rule */
         Rule: {
             /** Left */
@@ -4289,6 +5666,37 @@ export interface components {
             match: "all" | "any";
             /** Rules */
             rules: components["schemas"]["Rule"][];
+        };
+        /** RunExampleIn */
+        RunExampleIn: {
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /**
+             * Include Output
+             * @default true
+             */
+            include_output: boolean;
+            /**
+             * Include Tools
+             * @default false
+             */
+            include_tools: boolean;
+            /** Expected Output */
+            expected_output?: string | null;
+            /**
+             * Tags
+             * @default []
+             */
+            tags: string[];
+        };
+        /** RunExampleOut */
+        RunExampleOut: {
+            version: components["schemas"]["DatasetVersionOut"];
+            /** Left Out Private */
+            left_out_private: boolean;
         };
         /** RunIn */
         RunIn: {
@@ -4349,6 +5757,8 @@ export interface components {
             output_tokens: number;
             /** Cost Usd */
             cost_usd: string | null;
+            /** Experiment Id */
+            experiment_id?: string | null;
             /**
              * Created At
              * Format: date-time
@@ -4438,6 +5848,8 @@ export interface components {
             output_tokens: number;
             /** Cost Usd */
             cost_usd: string | null;
+            /** Experiment Id */
+            experiment_id?: string | null;
             /**
              * Created At
              * Format: date-time
@@ -4450,6 +5862,33 @@ export interface components {
             /** Deployment Id */
             deployment_id: string | null;
         };
+        /** ScoreOut */
+        ScoreOut: {
+            /**
+             * Metric
+             * @description The key of the metric.
+             */
+            metric: string;
+            status: components["schemas"]["ScoreStatus"];
+            /** Value */
+            value: number | null;
+            /** Explanation */
+            explanation: string | null;
+            /** Error Code */
+            error_code: string | null;
+            /** Is Mock */
+            is_mock: boolean;
+            provider_kind: components["schemas"]["ProviderKind"] | null;
+            /** Model */
+            model: string | null;
+            /** Prompt Version */
+            prompt_version: number | null;
+        };
+        /**
+         * ScoreStatus
+         * @enum {string}
+         */
+        ScoreStatus: "scored" | "failed" | "not_applicable";
         /** SearchIn */
         SearchIn: {
             /** Query */
@@ -4462,6 +5901,17 @@ export interface components {
              *     }
              */
             settings: components["schemas"]["RetrievalSettings"];
+        };
+        /** SemanticSimilarity */
+        SemanticSimilarity: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "semantic_similarity";
+            model: components["schemas"]["ModelRef"];
+            /** Dimensions */
+            dimensions: number;
         };
         /** SessionOut */
         SessionOut: {
@@ -4588,6 +6038,51 @@ export interface components {
              */
             updated_at: string;
         };
+        /**
+         * Threshold
+         * @description A limit for one average. Every agent version of the experiment has to keep it.
+         */
+        Threshold: {
+            /** Evaluator Version Id */
+            evaluator_version_id?: string | null;
+            /** Metric */
+            metric: string;
+            /** Min */
+            min?: number | null;
+            /** Max */
+            max?: number | null;
+            /**
+             * Min Coverage
+             * @default 1
+             */
+            min_coverage: number;
+        };
+        /** ThresholdOut */
+        ThresholdOut: {
+            threshold: components["schemas"]["Threshold"];
+            /** Metric */
+            metric: string;
+            /**
+             * Variant Id
+             * Format: uuid
+             */
+            variant_id: string;
+            /** Met */
+            met: boolean;
+        };
+        /** ToolArguments */
+        ToolArguments: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "tool_arguments";
+            /**
+             * Allow Extra
+             * @default false
+             */
+            allow_extra: boolean;
+        };
         /** ToolDefinitionOut */
         ToolDefinitionOut: {
             /** Description */
@@ -4684,6 +6179,28 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** ToolSelection */
+        ToolSelection: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "tool_selection";
+        };
+        /** Trajectory */
+        Trajectory: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "trajectory";
+            /**
+             * Mode
+             * @default strict
+             * @enum {string}
+             */
+            mode: "strict" | "unordered" | "subset";
+        };
         /** TransformConfig */
         TransformConfig: {
             /** Fields */
@@ -4750,6 +6267,11 @@ export interface components {
              */
             created_at: string;
         };
+        /**
+         * Unit
+         * @enum {string}
+         */
+        Unit: "score" | "rating" | "similarity" | "ms" | "tokens" | "usd";
         /** UsageDayOut */
         UsageDayOut: {
             /**
@@ -4835,6 +6357,33 @@ export interface components {
             /** Problems */
             problems: components["schemas"]["Problem"][];
         };
+        /** VariantOut */
+        VariantOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Agent Id
+             * Format: uuid
+             */
+            agent_id: string;
+            /** Agent Name */
+            agent_name: string;
+            /**
+             * Agent Version Id
+             * Format: uuid
+             */
+            agent_version_id: string;
+            /** Version */
+            version: number;
+        };
+        /**
+         * Verdict
+         * @enum {string}
+         */
+        Verdict: "improved" | "regressed" | "inconclusive" | "too_few" | "mock";
         /** VersionIn */
         VersionIn: {
             config: components["schemas"]["AgentConfig"];
@@ -6895,6 +8444,7 @@ export interface operations {
                 agent_id?: string | null;
                 project_id?: string | null;
                 status?: components["schemas"]["RunStatus"] | null;
+                experiment_id?: string | null;
                 deployment_id?: string | null;
                 limit?: number;
                 offset?: number;
@@ -9753,6 +11303,959 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_datasets_api_v1_datasets_get: {
+        parameters: {
+            query?: {
+                project_id?: string | null;
+                q?: string | null;
+                archived?: boolean;
+                limit?: number;
+                offset?: number;
+            };
+            header: {
+                "x-organization-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_DatasetOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_dataset_api_v1_datasets_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-organization-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DatasetIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatasetOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_import_api_v1_datasets_import_preview_post: {
+        parameters: {
+            query: {
+                format: components["schemas"]["FileFormat"];
+            };
+            header: {
+                "x-organization-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportPreviewOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_dataset_api_v1_datasets__dataset_id__get: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-organization-id": string;
+            };
+            path: {
+                dataset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatasetOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_dataset_api_v1_datasets__dataset_id__patch: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-organization-id": string;
+            };
+            path: {
+                dataset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResourcePatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatasetOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_versions_api_v1_datasets__dataset_id__versions_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header: {
+                "x-organization-id": string;
+            };
+            path: {
+                dataset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_DatasetVersionOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_version_api_v1_datasets__dataset_id__versions_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-organization-id": string;
+            };
+            path: {
+                dataset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DatasetVersionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatasetVersionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_version_api_v1_datasets__dataset_id__versions__number__get: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-organization-id": string;
+            };
+            path: {
+                dataset_id: string;
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatasetVersionDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_example_from_run_api_v1_datasets__dataset_id__examples_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-organization-id": string;
+            };
+            path: {
+                dataset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunExampleIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunExampleOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_version_api_v1_datasets__dataset_id__versions__number__export_get: {
+        parameters: {
+            query: {
+                format: components["schemas"]["FileFormat"];
+            };
+            header: {
+                "x-organization-id": string;
+            };
+            path: {
+                dataset_id: string;
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_evaluators_api_v1_evaluators_get: {
+        parameters: {
+            query?: {
+                project_id?: string | null;
+                q?: string | null;
+                archived?: boolean;
+                limit?: number;
+                offset?: number;
+            };
+            header: {
+                "x-organization-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_EvaluatorOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_evaluator_api_v1_evaluators_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-organization-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvaluatorIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvaluatorOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_evaluator_api_v1_evaluators__evaluator_id__get: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-organization-id": string;
+            };
+            path: {
+                evaluator_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvaluatorOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_evaluator_api_v1_evaluators__evaluator_id__patch: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-organization-id": string;
+            };
+            path: {
+                evaluator_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResourcePatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvaluatorOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_evaluator_version_api_v1_evaluators__evaluator_id__versions_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-organization-id": string;
+            };
+            path: {
+                evaluator_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvaluatorVersionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvaluatorVersionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_experiments_api_v1_experiments_get: {
+        parameters: {
+            query?: {
+                project_id?: string | null;
+                dataset_id?: string | null;
+                dataset_version_id?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header: {
+                "x-organization-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_ExperimentSummaryOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_experiment_api_v1_experiments_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-organization-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExperimentIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExperimentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    compare_experiments_api_v1_experiments_compare_get: {
+        parameters: {
+            query: {
+                baseline: string;
+                candidate: string;
+            };
+            header: {
+                "x-organization-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComparisonOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_experiment_api_v1_experiments__experiment_id__get: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-organization-id": string;
+            };
+            path: {
+                experiment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExperimentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_experiment_api_v1_experiments__experiment_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-organization-id": string;
+            };
+            path: {
+                experiment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExperimentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resume_experiment_api_v1_experiments__experiment_id__resume_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-organization-id": string;
+            };
+            path: {
+                experiment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExperimentResumeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExperimentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stream_experiment_api_v1_experiments__experiment_id__events_get: {
+        parameters: {
+            query?: never;
+            header: {
+                "last-event-id"?: string;
+                "x-organization-id": string;
+            };
+            path: {
+                experiment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_results_api_v1_experiments__experiment_id__results_get: {
+        parameters: {
+            query?: {
+                show?: components["schemas"]["ResultFilter"] | null;
+                limit?: number;
+                offset?: number;
+            };
+            header: {
+                "x-organization-id": string;
+            };
+            path: {
+                experiment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_ExampleResultsOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_result_api_v1_experiment_results__result_id__get: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-organization-id": string;
+            };
+            path: {
+                result_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResultDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rate_result_api_v1_experiment_results__result_id__rating_put: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-organization-id": string;
+            };
+            path: {
+                result_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RatingIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    review_queue_api_v1_reviews_get: {
+        parameters: {
+            query?: {
+                experiment_id?: string | null;
+                project_id?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header: {
+                "x-organization-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_ReviewItemOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_results_api_v1_experiments__experiment_id__export_get: {
+        parameters: {
+            query: {
+                format: components["schemas"]["FileFormat"];
+            };
+            header: {
+                "x-organization-id": string;
+            };
+            path: {
+                experiment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
