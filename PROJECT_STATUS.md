@@ -34,9 +34,9 @@ Updated 2026-12-25.
 
 | Suite | Result | Date |
 | --- | --- | --- |
-| API (pytest) | 220 passed | 2026-12-25 |
-| Web units (Vitest) | 30 passed | 2026-12-25 |
-| Browser (Playwright): register to run history | 1 passed | 2026-12-25 |
+| API (pytest) | 537 passed | 2026-12-25 |
+| Web units (Vitest) | 58 passed | 2026-12-25 |
+| Browser (Playwright) | run by CI on every push | |
 
 ## Known gaps
 
