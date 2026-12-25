@@ -137,7 +137,7 @@ async def retrieve(
                 knowledge_base_ids=[base.id for base in bases],
                 query=query,
                 settings=settings.model_dump(mode="json"),
-                results=[_citation(passage) for passage in passages],
+                results=[citation(passage) for passage in passages],
                 document_ids=sorted({passage.document_id for passage in passages}),
                 used_restricted=restricted,
                 latency_ms=round((time.perf_counter() - clock) * 1000),
@@ -151,7 +151,7 @@ async def retrieve(
     return passages
 
 
-def _citation(passage: Passage) -> dict:
+def citation(passage: Passage) -> dict:
     kept = ("number", "chunk_id", "document_id", "page", "section", "score", "similarity")
     values = asdict(passage)
     return {key: str(v) if isinstance(v := values[key], UUID) else v for key in kept}
