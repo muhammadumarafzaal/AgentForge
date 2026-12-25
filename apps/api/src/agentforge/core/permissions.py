@@ -20,6 +20,9 @@ class Permission(StrEnum):
     AGENTS_WRITE = "agents:write"
     AGENTS_RUN = "agents:run"
     MCP_MANAGE = "mcp:manage"
+    DEPLOYMENTS_WRITE = "deployments:write"
+    # API keys and webhooks, which let other systems in and send data out.
+    API_ACCESS_MANAGE = "api_access:manage"
     APPROVALS_DECIDE = "approvals:decide"
     KNOWLEDGE_WRITE = "knowledge:write"
     EVALUATIONS_WRITE = "evaluations:write"
@@ -30,6 +33,7 @@ _EVALUATOR = _VIEWER | {Permission.AGENTS_RUN, Permission.EVALUATIONS_WRITE}
 _DEVELOPER = _EVALUATOR | {
     Permission.PROJECTS_WRITE,
     Permission.AGENTS_WRITE,
+    Permission.DEPLOYMENTS_WRITE,
     Permission.KNOWLEDGE_WRITE,
 }
 _ADMIN = _DEVELOPER | {
@@ -38,6 +42,7 @@ _ADMIN = _DEVELOPER | {
     Permission.AUDIT_READ,
     Permission.PROVIDERS_MANAGE,
     Permission.MCP_MANAGE,
+    Permission.API_ACCESS_MANAGE,
     Permission.APPROVALS_DECIDE,
 }
 

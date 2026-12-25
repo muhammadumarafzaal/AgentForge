@@ -14,6 +14,13 @@ from agentforge.models.agents import (
 )
 from agentforge.models.approvals import Approval, ApprovalKind, ApprovalStatus
 from agentforge.models.base import Base, TenantMixin
+from agentforge.models.deployments import (
+    ApiKey,
+    ApiKeyScope,
+    Deployment,
+    DeploymentRevision,
+    DeploymentStatus,
+)
 from agentforge.models.evaluation import (
     Dataset,
     DatasetExample,
@@ -58,6 +65,14 @@ from agentforge.models.mcp import (
     McpTransport,
 )
 from agentforge.models.memory import ConversationThread, MemoryEntry, MemoryNamespace
+from agentforge.models.usage import OrganizationPlan, OrganizationQuota, Plan, UsageDay
+from agentforge.models.webhooks import (
+    TEST_EVENT,
+    DeliveryStatus,
+    WebhookDelivery,
+    WebhookEndpoint,
+    WebhookEvent,
+)
 from agentforge.models.workflows import (
     Checkpoint,
     CheckpointBlob,
@@ -71,9 +86,12 @@ from agentforge.models.workflows import (
 
 __all__ = [
     "TERMINAL_STATUSES",
+    "TEST_EVENT",
     "Agent",
     "AgentRun",
     "AgentVersion",
+    "ApiKey",
+    "ApiKeyScope",
     "Approval",
     "ApprovalKind",
     "ApprovalPolicy",
@@ -90,6 +108,10 @@ __all__ = [
     "Dataset",
     "DatasetExample",
     "DatasetVersion",
+    "DeliveryStatus",
+    "Deployment",
+    "DeploymentRevision",
+    "DeploymentStatus",
     "Document",
     "DocumentChunk",
     "DocumentStatus",
@@ -119,6 +141,9 @@ __all__ = [
     "NodeStatus",
     "Organization",
     "OrganizationMember",
+    "OrganizationPlan",
+    "OrganizationQuota",
+    "Plan",
     "Project",
     "ProviderCredential",
     "ResultStatus",
@@ -127,7 +152,11 @@ __all__ = [
     "ScoreStatus",
     "TenantMixin",
     "ToolExecution",
+    "UsageDay",
     "User",
+    "WebhookDelivery",
+    "WebhookEndpoint",
+    "WebhookEvent",
     "Workflow",
     "WorkflowRun",
     "WorkflowVersion",

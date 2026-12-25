@@ -39,6 +39,7 @@ from agentforge.models import (
     ModelProviderConfig,
     ProviderCredential,
 )
+from agentforge.services.usage import record_model_usage
 
 _MAX_BACKOFF_SECONDS = 60.0
 
@@ -64,8 +65,15 @@ class Attempt:
     stop_reason: str | None = None
     error: ProviderError | None = None
 
+    @property
+    def unpriced(self) -> bool:
+        """Whether the call may have cost something, but nobody knows how much."""
+        used_tokens = bool(self.usage.input_tokens or self.usage.output_tokens)
+        return self.cost is None and (used_tokens or self.error is None)
 
-def invocation(
+
+async def record_attempt(
+    session: AsyncSession,
     attempt: Attempt,
     *,
     org_id: UUID,
@@ -73,10 +81,10 @@ def invocation(
     run_id: UUID | None = None,
     node_execution_id: UUID | None = None,
     experiment_result_id: UUID | None = None,
-) -> ModelInvocation:
-    """The stored record of an attempt, made by an agent run, a workflow node or a judge."""
+) -> None:
+    """Store an attempt, made by an agent run, a workflow node or a judge, and meter it."""
     candidate, usage, error = attempt.candidate, attempt.usage, attempt.error
-    return ModelInvocation(
+    record = ModelInvocation(
         organization_id=org_id,
         run_id=run_id,
         node_execution_id=node_execution_id,
@@ -96,6 +104,15 @@ def invocation(
         cost_usd=attempt.cost,
         latency_ms=attempt.latency_ms,
         started_at=attempt.started_at,
+    )
+    session.add(record)
+    await record_model_usage(
+        session,
+        org_id,
+        input_tokens=usage.input_tokens,
+        output_tokens=usage.output_tokens,
+        cost=attempt.cost,
+        unpriced=attempt.unpriced,
     )
 
 

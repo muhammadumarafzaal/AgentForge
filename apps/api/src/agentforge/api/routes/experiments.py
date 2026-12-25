@@ -42,7 +42,7 @@ from agentforge.core.db import session_scope
 from agentforge.core.errors import AppError, Conflict, Forbidden, NotFound, Unprocessable
 from agentforge.core.permissions import Permission
 from agentforge.core.redis import enforce_rate_limit
-from agentforge.evaluation.evaluators import RUN_METRICS, metrics_of, parse_config
+from agentforge.evaluation.evaluators import LATENCY, RUN_METRICS, metrics_of, parse_config
 from agentforge.evaluation.examples import MEDIA_TYPES, FileFormat, write_file
 from agentforge.evaluation.runner import (
     ACTIVE,
@@ -200,7 +200,7 @@ async def _detail(ctx: OrgContext, experiment: Experiment) -> ExperimentOut:
     results = select(ExperimentResult.id).where(ExperimentResult.experiment_id == experiment.id)
     return ExperimentOut(
         **summary.model_dump(),
-        error_message=experiment.error_message,
+        status_message=experiment.status_message,
         concurrency=experiment.concurrency,
         own=experiment.created_by == ctx.user.id,
         metrics=[metric_out(column) for column in columns],
@@ -329,7 +329,7 @@ async def _enqueue(ctx: OrgContext, experiment: Experiment) -> None:
     except Exception:
         log.exception("enqueue_failed", experiment_id=str(experiment.id))
         experiment.status = ExperimentStatus.FAILED
-        experiment.error_message = "The experiment could not be queued."
+        experiment.status_message = "The experiment could not be queued."
         await ctx.session.commit()
         error = AppError("The experiment could not be queued. Try again.", code="queue_unavailable")
         error.status_code = 503
@@ -460,12 +460,12 @@ async def _side(
     found = await averages(ctx.session, experiment.id, columns)
     mock = {a.column.key for a in found if a.variant_id == variant_id and a.is_mock}
     values = await load_values(ctx.session, variant_id)
-    failed = sum(Column(RUN_METRICS[1]).key not in value for value in values.values())
+    unanswered = sum(Column(LATENCY).key not in value for value in values.values())
     side = ComparisonSideOut(
         **variant.model_dump(),
         experiment_id=experiment.id,
         experiment_name=experiment.name,
-        failed=failed,
+        unanswered=unanswered,
     )
     return experiment, side, columns, values, mock
 
@@ -576,7 +576,7 @@ async def cancel_experiment(experiment_id: UUID, ctx: WriteCtx) -> ExperimentOut
 async def resume_experiment(
     experiment_id: UUID, body: ExperimentResumeIn, ctx: WriteCtx
 ) -> ExperimentOut:
-    """Go on with an experiment that was cancelled or interrupted, or repeat what failed."""
+    """Go on with an experiment that was cancelled, paused or interrupted, or repeat what failed."""
     experiment = await get_experiment(ctx, experiment_id, lock=True)
     if experiment.created_by != ctx.user.id:
         raise Forbidden(
@@ -592,7 +592,7 @@ async def resume_experiment(
     experiment.status = ExperimentStatus.QUEUED
     experiment.stretch += 1
     experiment.claim = experiment.lease_expires_at = None
-    experiment.passed = experiment.finished_at = experiment.error_message = None
+    experiment.passed = experiment.finished_at = experiment.status_message = None
     audit(ctx, "experiment.resumed", experiment_id, retry_failed=body.retry_failed)
     # Before the commit, so that the next worker cannot see the old request to cancel.
     await events.reset(experiment_id)

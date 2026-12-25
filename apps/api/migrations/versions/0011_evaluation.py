@@ -9,7 +9,7 @@ from sqlalchemy.dialects import postgresql
 from agentforge.core.rls import protect
 
 revision: str = "0011"
-down_revision: str | Sequence[str] | None = "0009"
+down_revision: str | Sequence[str] | None = "0010"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
@@ -269,6 +269,7 @@ def upgrade() -> None:
             sa.Enum(
                 "queued",
                 "running",
+                "paused",
                 "completed",
                 "failed",
                 "cancelled",
@@ -284,7 +285,7 @@ def upgrade() -> None:
             "gate", postgresql.JSONB(astext_type=sa.Text()), server_default="[]", nullable=False
         ),
         sa.Column("passed", sa.Boolean(), nullable=True),
-        sa.Column("error_message", sa.String(length=1000), nullable=True),
+        sa.Column("status_message", sa.String(length=1000), nullable=True),
         sa.Column("claim", sa.Uuid(), nullable=True),
         sa.Column("lease_expires_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("stretch", sa.Integer(), server_default="0", nullable=False),

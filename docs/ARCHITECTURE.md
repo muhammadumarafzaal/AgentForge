@@ -80,6 +80,19 @@ meaning and by words, combines both rankings, and covers only documents that the
 Conversations send earlier turns again, up to a token budget. Long-term memory is a set of short facts per person,
 agent or project, kept only by agents that have it turned on.
 
+## Deployments and usage
+
+A deployment points to its latest revision, and a revision to one immutable version. A rollback is a new revision. An
+API key is resolved before the tenant is known, through a function in the database that returns only that key. After
+that the same row-level security applies as for people.
+
+Every new run, from a person, a key or a workflow, passes one check under a lock on the organization, so requests at
+the same moment cannot pass a limit together. Usage is counted per day in the transaction that stores a run or a model
+call, so it matches what was recorded.
+
+A webhook delivery is stored in the transaction that ends the run. The worker sends it at once and a periodic job
+sends whatever is due, so an event is not lost when Redis or a worker fails.
+
 ## Decisions
 
 | Decision | Reason |

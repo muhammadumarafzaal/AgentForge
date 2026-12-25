@@ -49,6 +49,11 @@ class Conflict(AppError):
     code = "conflict"
 
 
+class PayloadTooLarge(AppError):
+    status_code = 413
+    code = "payload_too_large"
+
+
 class Unprocessable(AppError):
     status_code = 422
     code = "unprocessable"
@@ -74,7 +79,7 @@ def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def app_error(request: Request, exc: AppError) -> JSONResponse:
         return JSONResponse(
-            _body(request, exc.code, exc.message, exc.details),
+            jsonable_encoder(_body(request, exc.code, exc.message, exc.details)),
             exc.status_code,
             headers=exc.headers,
         )

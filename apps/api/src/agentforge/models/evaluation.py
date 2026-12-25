@@ -23,6 +23,8 @@ from agentforge.models.base import Base, IdMixin, TenantMixin, TimestampMixin, s
 class ExperimentStatus(StrEnum):
     QUEUED = "queued"
     RUNNING = "running"
+    # Stopped by a quota. The person who started it can resume it when the quota allows.
+    PAUSED = "paused"
     COMPLETED = "completed"
     FAILED = "failed"
     CANCELLED = "cancelled"
@@ -162,7 +164,8 @@ class Experiment(TenantMixin, TimestampMixin, Base):
     # Thresholds. NULL in `passed` means that there are none, or no verdict yet.
     gate: Mapped[list[dict]] = mapped_column(JSONB, server_default="[]", default=list)
     passed: Mapped[bool | None]
-    error_message: Mapped[str | None] = mapped_column(String(1000))
+    # Why it failed, was paused, or waits for other runs to finish.
+    status_message: Mapped[str | None] = mapped_column(String(1000))
     # The worker that executes the experiment, and until when others have to leave it alone.
     claim: Mapped[UUID | None]
     lease_expires_at: Mapped[datetime | None]

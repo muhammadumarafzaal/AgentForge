@@ -30,6 +30,7 @@ from agentforge.models import (
     ModelProviderConfig,
     ProviderCredential,
 )
+from agentforge.services.usage import record_model_usage
 
 EmbedderFactory = Callable[..., EmbeddingProvider]
 _MAX_ATTEMPTS = 3
@@ -213,5 +214,13 @@ class Embedder:
                     cost_usd=cost,
                     latency_ms=round((time.perf_counter() - clock) * 1000),
                 )
+            )
+            await record_model_usage(
+                session,
+                target.org_id,
+                input_tokens=tokens or 0,
+                output_tokens=0,
+                cost=cost,
+                unpriced=cost is None and error is None,
             )
             await session.commit()

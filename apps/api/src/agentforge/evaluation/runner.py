@@ -39,12 +39,16 @@ from agentforge.models import (
     ScoreStatus,
 )
 from agentforge.services.approvals import cancel_idle_agent_run
+from agentforge.services.runs import submit_run
+from agentforge.services.usage import LimitName, QuotaExceeded
 
 log = structlog.get_logger()
 
 LEASE = timedelta(seconds=60)
 _RENEW_SECONDS = 20
 _POLL_SECONDS = 0.5
+# Between two tries to start a run while the organization has too many in progress.
+_BUSY_SECONDS = 2
 # After this time a job starts nothing new. Together with the longest agent run (900 s) it stays
 # below the time limit of a job.
 _STRETCH_SECONDS = 30
@@ -73,7 +77,10 @@ def stalled(experiment: Experiment) -> bool:
 async def start_run(
     session: AsyncSession, experiment: Experiment, result: ExperimentResult
 ) -> UUID:
-    """Add the agent run for one example. It acts for the person who started the experiment."""
+    """Add the agent run for one example. It acts for the person who started the experiment.
+
+    Raises QuotaExceeded. The caller commits the run and executes it.
+    """
     version = await session.scalar(
         select(AgentVersion)
         .join(ExperimentVariant, ExperimentVariant.agent_version_id == AgentVersion.id)
@@ -93,15 +100,14 @@ async def start_run(
         input=example.input,
         created_by=experiment.created_by,
     )
-    session.add(run)
-    await session.flush()
-    return run.id
+    return await submit_run(session, run, queue=False)
 
 
 @dataclass(frozen=True)
 class _Claimed:
     concurrency: int
     stretch: int
+    message: str | None
     evaluators: dict[UUID, EvaluatorConfig]
 
 
@@ -121,6 +127,9 @@ class ExperimentExecutor:
         self._claim = uuid4()
         self._evaluators: dict[UUID, EvaluatorConfig] = {}
         self._cancelled = False
+        # Why a quota keeps the experiment from starting more runs.
+        self._paused: str | None = None
+        self._message: str | None = None
         # The agent runs in progress.
         self._active: set[UUID] = set()
 
@@ -129,6 +138,7 @@ class ExperimentExecutor:
         if claimed is None:
             return
         self._evaluators = claimed.evaluators
+        self._message = claimed.message
         await events.publish(self.experiment_id, "run.started")
         try:
             await self._work(claimed.concurrency)
@@ -141,9 +151,7 @@ class ExperimentExecutor:
             raise
         except Exception:
             log.exception("experiment_crashed", experiment_id=str(self.experiment_id))
-            await self._end(
-                ExperimentStatus.FAILED, error_message="The experiment stopped unexpectedly."
-            )
+            await self._end(ExperimentStatus.FAILED, "The experiment stopped unexpectedly.")
 
     async def _take(self) -> _Claimed | None:
         async with session_scope(org_id=self.org_id) as session:
@@ -175,7 +183,9 @@ class ExperimentExecutor:
             )
             evaluators = {version_id: parse_config(config) for version_id, config in rows}
             await session.commit()
-        return _Claimed(experiment.concurrency, experiment.stretch, evaluators)
+        return _Claimed(
+            experiment.concurrency, experiment.stretch, experiment.status_message, evaluators
+        )
 
     async def _work(self, concurrency: int) -> None:
         async with session_scope(org_id=self.org_id) as session:
@@ -218,19 +228,37 @@ class ExperimentExecutor:
         while True:
             async with _SLOTS:
                 # What is left stays open for the next job.
-                if not queue or self._cancelled or self._late():
+                if not queue or self._cancelled or self._paused or self._late():
                     return
                 result_id = queue.popleft()
                 try:
                     status = await self._process(result_id)
+                except QuotaExceeded as exc:
+                    queue.appendleft(result_id)
+                    status = ResultStatus.PENDING
+                    if exc.details["limit"] is not LimitName.CONCURRENT_RUNS:
+                        self._paused = exc.message
+                        return
+                except _LeaseLost:
+                    raise
                 except Exception:
                     log.exception("example_crashed", result_id=str(result_id))
                     error = ("internal_error", "The example could not be evaluated.")
                     status = await self._finish_result(result_id, ResultStatus.FAILED, error)
-            if status not in _OPEN:
+            if status is ResultStatus.PENDING:
+                if not self._active:
+                    await self._tell("Waiting until other runs of this organization finish.")
+                await asyncio.sleep(_BUSY_SECONDS)
+            elif status not in _OPEN:
                 await events.publish(
                     self.experiment_id, "example.finished", result_id=result_id, status=status
                 )
+
+    async def _tell(self, message: str | None) -> None:
+        if message != self._message:
+            self._message = message
+            await self._update(status_message=message)
+            await events.publish(self.experiment_id, "status.changed")
 
     def _late(self) -> bool:
         return time.monotonic() >= self._until
@@ -247,6 +275,7 @@ class ExperimentExecutor:
             await session.commit()
         self._active.add(run_id)
         try:
+            await self._tell(None)
             if self._cancelled:
                 await events.request_cancel(run_id)
             # Does nothing when the run has already ended, and fails it when its worker was lost.
@@ -344,6 +373,8 @@ class ExperimentExecutor:
             )
         if self._cancelled or (left and await events.cancel_requested(self.experiment_id)):
             await self._end(ExperimentStatus.CANCELLED)
+        elif left and self._paused:
+            await self._end(ExperimentStatus.PAUSED, self._paused)
         elif left:
             await self._update(lease_expires_at=None, claim=None, stretch=stretch + 1)
             try:
@@ -356,17 +387,20 @@ class ExperimentExecutor:
                 passed = await gate_verdict(session, self.experiment_id)
             await self._end(ExperimentStatus.COMPLETED, passed=passed)
 
-    async def _end(self, status: ExperimentStatus, **values: object) -> None:
+    async def _end(
+        self, status: ExperimentStatus, message: str | None = None, *, passed: bool | None = None
+    ) -> None:
         if status is ExperimentStatus.CANCELLED:
             async with session_scope(org_id=self.org_id) as session:
                 await cancel_open_results(session, self.experiment_id)
                 await session.commit()
         await self._update(
             status=status,
+            status_message=message,
+            passed=passed,
             lease_expires_at=None,
             claim=None,
             finished_at=func.now(),
-            **values,
         )
         await publish_end(self.experiment_id, status)
         log.info("experiment_finished", experiment_id=str(self.experiment_id), status=status)
@@ -377,6 +411,7 @@ CLOSING_EVENTS = {
     ExperimentStatus.COMPLETED: "run.succeeded",
     ExperimentStatus.FAILED: "run.failed",
     ExperimentStatus.CANCELLED: "run.cancelled",
+    ExperimentStatus.PAUSED: "run.cancelled",
 }
 
 
@@ -399,6 +434,7 @@ async def stop_idle(session: AsyncSession, experiment_id: UUID) -> bool:
         .where(Experiment.id == experiment_id, Experiment.status.in_(ACTIVE), is_idle())
         .values(
             status=ExperimentStatus.CANCELLED,
+            status_message=None,
             claim=None,
             lease_expires_at=None,
             finished_at=func.now(),

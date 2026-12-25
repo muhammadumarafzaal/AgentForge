@@ -2,7 +2,7 @@ from typing import Any
 
 from agentforge.core.db import session_scope
 from agentforge.execution.config import AgentConfig, RetryPolicy
-from agentforge.execution.router import Attempt, ModelRouter, invocation, load_candidates
+from agentforge.execution.router import Attempt, ModelRouter, load_candidates, record_attempt
 from agentforge.gateway.types import Message, ProviderError, StopReason
 from agentforge.workflows.definition import LlmNode, NodeType
 from agentforge.workflows.expressions import Scope, render
@@ -39,10 +39,12 @@ class LlmHandler(NodeHandler[LlmNode]):
 
         async def record(attempt: Attempt) -> None:
             async with session_scope(org_id=org_id) as session:
-                session.add(
-                    invocation(
-                        attempt, org_id=org_id, iteration=1, node_execution_id=ctx.execution_id
-                    )
+                await record_attempt(
+                    session,
+                    attempt,
+                    org_id=org_id,
+                    iteration=1,
+                    node_execution_id=ctx.execution_id,
                 )
                 await session.commit()
 

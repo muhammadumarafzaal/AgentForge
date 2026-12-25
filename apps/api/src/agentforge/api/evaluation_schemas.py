@@ -221,7 +221,8 @@ class AgreementOut(BaseModel):
 
 
 class ExperimentOut(ExperimentSummaryOut):
-    error_message: str | None
+    # Why it failed, was paused, or waits for other runs to finish.
+    status_message: str | None
     concurrency: int
     # True for the person who started it. Its runs act for that person, so nobody else can resume.
     own: bool
@@ -340,7 +341,8 @@ class ComparedMetricOut(MetricOut):
 class ComparisonSideOut(VariantOut):
     experiment_id: UUID
     experiment_name: str
-    failed: int
+    # Examples whose run failed or never took place.
+    unanswered: int
 
 
 class ComparedExampleOut(BaseModel):

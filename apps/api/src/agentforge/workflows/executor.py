@@ -4,6 +4,7 @@ import asyncio
 import time
 from collections.abc import Callable
 from contextlib import suppress
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
@@ -51,6 +52,9 @@ class WorkflowExecutor:
         self.run_id = run_id
         self._factory = provider_factory
         self._run: runs.Claimed
+        self._lease: datetime | None = None
+        # Renewing the lease and setting the run aside happen in different tasks. Both replace it.
+        self._lease_lock = asyncio.Lock()
         self._clock = time.perf_counter()
 
     async def execute(self) -> None:
@@ -114,11 +118,26 @@ class WorkflowExecutor:
                     await task
 
     async def _renew(self) -> None:
-        async with session_scope(org_id=self.org_id) as session:
-            lease = await runs.renew(session, self.run_id, self._lease)
-        if lease is None:
-            raise _LeaseLost
-        self._lease = lease
+        async with self._lease_lock:
+            if self._lease is None:
+                return
+            async with session_scope(org_id=self.org_id) as session:
+                self._lease = await runs.renew(session, self.run_id, self._lease)
+            if self._lease is None:
+                raise _LeaseLost
+
+    async def _set_aside(self) -> bool:
+        """Give the run back until a person decides. False if there is already something to do."""
+        async with self._lease_lock:
+            if self._lease is None:
+                raise _LeaseLost
+            async with session_scope(org_id=self.org_id) as session:
+                paused = await runs.pause(session, self.run_id, self._lease, self._active_ms())
+            if paused is None:
+                raise _LeaseLost
+            if paused:
+                self._lease = None
+            return paused
 
     async def _run_graph(self) -> Any:
         definition, context = self._run.definition, self._run.context
@@ -145,11 +164,7 @@ class WorkflowExecutor:
                 result = await graph.ainvoke(state, config, durability="sync")
                 if "__interrupt__" not in result:
                     break
-                async with session_scope(org_id=self.org_id) as session:
-                    paused = await runs.pause(session, self.run_id, self._lease, self._active_ms())
-                if paused is None:
-                    raise _LeaseLost
-                if paused:
+                if await self._set_aside():
                     raise _Paused
                 state = None
         ends = [node.id for node in definition.nodes if isinstance(node, EndNode)]
@@ -163,12 +178,16 @@ class WorkflowExecutor:
                 await runs.cancel_idle(session, self.run_id)
 
     async def _release(self) -> None:
+        if self._lease is None:
+            return
         async with session_scope(org_id=self.org_id) as session:
             await runs.release(session, self.run_id, self._lease, self._active_ms())
 
     async def _finish(
         self, status: RunStatus, *, output: Any = None, error: tuple[str, str] | None = None
     ) -> None:
+        if self._lease is None:
+            return
         output = redact(output)
         async with session_scope(org_id=self.org_id) as session:
             held = await runs.finish(

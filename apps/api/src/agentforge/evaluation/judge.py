@@ -8,7 +8,7 @@ from uuid import UUID
 from agentforge.core.db import session_scope
 from agentforge.evaluation.evaluators import Judge
 from agentforge.execution.config import AgentConfig, ModelSettings, RetryPolicy
-from agentforge.execution.router import Attempt, ModelRouter, invocation, load_candidates
+from agentforge.execution.router import Attempt, ModelRouter, load_candidates, record_attempt
 from agentforge.gateway.mock import MockProvider
 from agentforge.gateway.types import (
     Completed,
@@ -141,8 +141,8 @@ async def judge(
     async def record(attempt: Attempt) -> None:
         used.append(attempt)
         async with session_scope(org_id=org_id) as session:
-            session.add(
-                invocation(attempt, org_id=org_id, iteration=1, experiment_result_id=result_id)
+            await record_attempt(
+                session, attempt, org_id=org_id, iteration=1, experiment_result_id=result_id
             )
             await session.commit()
 

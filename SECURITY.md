@@ -54,6 +54,18 @@ Two tables have no row-level security, because they are read before the caller i
 - Tool output is data. It goes back to the model as a tool result and never changes permissions.
 - Runs are bounded by steps, tokens and time.
 
+## API keys and webhooks
+
+- An API key is shown once. Only its hash is stored. It can start and read runs of deployments and nothing else, and it
+  reads only the runs it started. Keys can expire and can be revoked at once.
+- Callers of a deployment see its answer, not the tool calls, the model calls or the internal configuration.
+- Webhook secrets are encrypted at rest. Requests are signed and carry a timestamp against replays. They contain no
+  input and no output.
+- Webhooks go to public `https` addresses only, with the same check on every connection as for MCP servers, and
+  redirects are not followed. Exceptions need an entry in `WEBHOOK_ALLOWED_HOSTS`.
+- An organization can lower the limits of its plan. Only the operator can raise a plan's limits, with a script that
+  uses the database owner role.
+
 ## Approvals
 
 - A tool can require an approval for every call, and a workflow can ask for one before a step. Only owners and

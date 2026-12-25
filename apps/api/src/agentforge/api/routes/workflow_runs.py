@@ -4,7 +4,6 @@ from uuid import UUID, uuid4
 import structlog
 from fastapi import APIRouter, Depends, Header
 from sqlalchemy import Row, Select, func, select
-from sqlalchemy.exc import IntegrityError
 from sse_starlette import EventSourceResponse
 
 from agentforge.api.deps import OrgContext, PageDep, require
@@ -41,6 +40,7 @@ from agentforge.models import (
 )
 from agentforge.services.access import visible_projects
 from agentforge.services.run_privacy import workflow_output_hidden
+from agentforge.services.usage import admit_run, lock_usage
 from agentforge.workflows import runs
 from agentforge.workflows.definition import WorkflowDefinition
 from agentforge.workflows.inputs import InvalidInput, read_input
@@ -212,27 +212,24 @@ async def start_workflow_run(
         idempotency_key=idempotency_key,
         created_by=ctx.user.id,
     )
-    try:
-        # A savepoint keeps the loaded user and workflow usable when the insert collides.
-        async with ctx.session.begin_nested():
-            ctx.session.add(run)
-    except IntegrityError:
-        # Only the idempotency key can collide, so this request was already accepted.
-        existing = await ctx.session.scalar(
+    await lock_usage(ctx.session, ctx.org_id)
+    if idempotency_key is not None:
+        earlier = await ctx.session.scalar(
             select(WorkflowRun).where(
                 WorkflowRun.organization_id == ctx.org_id,
                 WorkflowRun.created_by == ctx.user.id,
                 WorkflowRun.idempotency_key == idempotency_key,
             )
         )
-        if existing is None:
-            raise
-        if existing.workflow_id != workflow.id or existing.input != run_input:
-            raise Conflict(
-                "This idempotency key was used for a different request.",
-                code="idempotency_mismatch",
-            ) from None
-        return await _detail(ctx, existing.id)
+        if earlier is not None:
+            if earlier.workflow_id != workflow.id or earlier.input != run_input:
+                raise Conflict(
+                    "This idempotency key was used for a different request.",
+                    code="idempotency_mismatch",
+                )
+            return await _detail(ctx, earlier.id)
+    await admit_run(ctx.session, ctx.org_id)
+    ctx.session.add(run)
     await ctx.session.commit()
     await _enqueue(ctx, run, "start")
     return await _detail(ctx, run.id)

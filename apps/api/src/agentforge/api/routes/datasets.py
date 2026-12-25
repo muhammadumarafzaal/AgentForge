@@ -22,7 +22,7 @@ from agentforge.api.evaluation_schemas import (
 )
 from agentforge.api.routes.runs import visible_runs
 from agentforge.api.schemas import Page
-from agentforge.core.errors import AppError, Conflict, NotFound, Unprocessable
+from agentforge.core.errors import Conflict, NotFound, PayloadTooLarge, Unprocessable
 from agentforge.core.permissions import Permission
 from agentforge.core.redis import enforce_rate_limit
 from agentforge.evaluation.examples import (
@@ -64,11 +64,6 @@ ReadCtx = Annotated[OrgContext, Depends(require(Permission.READ))]
 WriteCtx = Annotated[OrgContext, Depends(require(Permission.EVALUATIONS_WRITE))]
 
 _NAME_TAKEN = "A dataset with this name already exists in the project."
-
-
-class FileTooLarge(AppError):
-    status_code = 413
-    code = "too_large"
 
 
 async def _out(ctx: OrgContext, datasets: list[Dataset]) -> list[DatasetOut]:
@@ -147,7 +142,7 @@ async def _read_file(request: Request) -> bytes:
     async for part in request.stream():
         data += part
         if len(data) > MAX_FILE_BYTES:
-            raise FileTooLarge(f"A file can be at most {MAX_FILE_BYTES // 1_000_000} MB.")
+            raise PayloadTooLarge(f"A file can be at most {MAX_FILE_BYTES // 1_000_000} MB.")
     return bytes(data)
 
 
@@ -240,7 +235,7 @@ async def create_version(
     """Save the complete list of examples as the next version. Earlier ones never change."""
     dataset = await get_dataset(ctx, dataset_id, lock=True)
     if sum(len(example.model_dump_json()) for example in body.examples) > MAX_FILE_BYTES:
-        raise FileTooLarge(f"A dataset can hold at most {MAX_FILE_BYTES // 1_000_000} MB.")
+        raise PayloadTooLarge(f"A dataset can hold at most {MAX_FILE_BYTES // 1_000_000} MB.")
     latest = await latest_dataset_version(ctx.session, dataset_id)
     if latest.number != body.base_version:
         raise Conflict(
