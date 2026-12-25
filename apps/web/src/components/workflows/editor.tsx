@@ -2,7 +2,7 @@
 
 import { ReactFlowProvider, useReactFlow } from "@xyflow/react";
 import { CircleCheck, LoaderCircle, Redo2, TriangleAlert, Undo2 } from "lucide-react";
-import { useMemo, type DragEvent, type KeyboardEvent } from "react";
+import { useEffect, useMemo, type DragEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -181,20 +181,27 @@ export function Editor({
   const node = chosen.length === 1 && nodes.find((item) => item === chosen[0]);
   const edge = chosen.length === 1 && edges.find((item) => item === chosen[0]);
 
-  const onKeyDown = (event: KeyboardEvent) => {
-    // Text fields have an undo of their own.
-    const typing = event.target instanceof Element && event.target.closest("input, textarea");
-    if (typing || !(event.ctrlKey || event.metaKey)) return;
-    const key = event.key.toLowerCase();
-    if (key !== "z" && key !== "y") return;
-    event.preventDefault();
-    if (key === "y" || event.shiftKey) redo();
-    else undo();
-  };
+  useEffect(() => {
+    // On the document, because deleting the focused step leaves nothing in the editor focused.
+    const onKeyDown = (event: KeyboardEvent) => {
+      // Text fields have an undo of their own, and dialogs cover the editor.
+      const elsewhere =
+        event.target instanceof Element &&
+        event.target.closest("input, textarea, [role=dialog], [role=alertdialog]");
+      if (elsewhere || !(event.ctrlKey || event.metaKey)) return;
+      const key = event.key.toLowerCase();
+      if (key !== "z" && key !== "y") return;
+      event.preventDefault();
+      if (key === "y" || event.shiftKey) redo();
+      else undo();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [undo, redo]);
 
   return (
     <NodeInfoContext value={info}>
-      <div className="flex min-h-0 flex-1" onKeyDown={onKeyDown}>
+      <div className="flex min-h-0 flex-1">
         <ReactFlowProvider>
           <Palette />
           <section aria-label="Canvas" className="min-w-0 flex-1">
