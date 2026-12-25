@@ -32,8 +32,8 @@ What a person may do depends on their role in that organization:
 | --- | --- |
 | Viewer | read |
 | Evaluator | start and cancel runs |
-| Developer | change projects and agents |
-| Admin | manage members, workspaces, model providers and MCP servers, read the audit log |
+| Developer | change projects, agents, workflows and knowledge |
+| Admin | decide approvals, manage members, workspaces, model providers and MCP servers, read the audit log |
 | Owner | the same as an admin, and can make other people owners |
 
 ## Errors
@@ -80,6 +80,11 @@ curl -s -b cookies.txt -H 'X-AgentForge-Client: web' -H "X-Organization-Id: $ORG
 - `Idempotency-Key` makes a retry safe: the same key with the same request returns the run that already exists,
   and with a different request it returns `409 idempotency_mismatch`.
 - `POST /agent-runs/{id}/cancel` stops a run.
+- `thread_id` makes the run a turn of a conversation, created with `POST /threads`. A conversation takes one turn at a
+  time and answers `409 thread_busy` until the current one has ended.
+- `output_hidden` is `true` when the run used documents or personal memory that you may not read. Its output, tool data
+  and passages are then left out.
+- `citations` lists the passages that were found, by the numbers the answer uses.
 - `cost_usd` is `null` when the price of a model is not known. It is an estimate and never an invoice.
 - `is_mock` is `true` when any part of the output came from the mock provider.
 
@@ -95,9 +100,42 @@ received as `Last-Event-ID` to continue after a lost connection. A run does not 
 | `model.completed`, `model.failed` | `provider`, `model`, `attempt`, `input_tokens`, `output_tokens`, `latency_ms`, `error` |
 | `tool.started` | `call_id`, `name`, `arguments` |
 | `tool.completed` | `call_id`, `name`, `status`, `output`, `latency_ms` |
+| `approval.requested` | `approval_id`, `title`, `expires_at` |
+| `run.resumed` | |
 | `run.succeeded`, `run.failed`, `run.cancelled` | `output`, `error_code`, `error_message`. The stream then ends |
 
 Events are kept for an hour after a run ends. After that the stream contains only the final event.
+
+## Approvals
+
+A run whose next action needs a person has the status `waiting_approval`. `GET /approvals?status=pending` lists the
+open requests with the exact action. Owners and admins answer with
+`POST /approvals/{id}/decision` and `{"approved": true, "comment": "..."}`. The first decision is final: a second one
+gets `409 already_decided`, and one that comes too late `409 approval_expired`.
+
+## Workflows
+
+`POST /workflows/validate` returns the problems of a definition, each with its step and field. Creating a workflow or a
+version with problems answers `422 invalid_workflow` with the same list.
+
+`POST /workflow-runs` starts a run in the same way as an agent run, with `workflow_id` and an `input` object. Its events
+are at `/workflow-runs/{id}/events`: `node.<status>` for every step, `run.waiting_approval`, and the events of a run
+above except those of models and tools. A run that failed continues with `POST /workflow-runs/{id}/resume`. If a step
+was cut off and may already have had an effect, the answer is `409 confirm_repeat`; send `{"repeat_interrupted": true}`
+to run it again.
+
+## Documents
+
+Upload a file as the raw request body, with its name in the query:
+
+```bash
+curl -s -b cookies.txt -H 'X-AgentForge-Client: web' -H "X-Organization-Id: $ORG" \
+  --data-binary @handbook.pdf "$API/knowledge-bases/$BASE/documents?name=handbook.pdf"
+```
+
+The answer is `202` while the worker reads the file, or `200` when the knowledge base already has exactly this content.
+Read `/documents/{id}` until `status` is `ready` or `failed`. `POST /knowledge-bases/{id}/search` returns the passages a
+question finds, with the reasons for their rank.
 
 ## MCP servers
 

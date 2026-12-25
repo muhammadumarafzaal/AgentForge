@@ -40,7 +40,8 @@ Two tables have no row-level security, because they are read before the caller i
   known field names and key formats. It is a safety net and does not make it safe to paste secrets into
   prompts.
 - The encryption key can be rotated without entering provider keys again: see
-  [rotate_credentials.py](apps/api/scripts/rotate_credentials.py).
+  [rotate_credentials.py](apps/api/scripts/rotate_credentials.py). Keep the old key until all waiting runs have ended,
+  because their saved state is encrypted with it.
 - `scripts/bootstrap_env.py` generates every local secret. `.env` is never committed.
 
 ## Agents and tools
@@ -52,6 +53,29 @@ Two tables have no row-level security, because they are read before the caller i
 - Built-in tools are pure functions without network, file or shell access. Agents cannot run code.
 - Tool output is data. It goes back to the model as a tool result and never changes permissions.
 - Runs are bounded by steps, tokens and time.
+
+## Approvals
+
+- A tool can require an approval for every call, and a workflow can ask for one before a step. Only owners and
+  admins decide. No code that executes runs is able to approve.
+- An approval covers one exact action. If the tool or its arguments change afterwards, the action does not run.
+- The first decision is final. Without one, the request expires after 72 hours, or after the time set in the
+  workflow step, and the action does not run.
+- Whoever decides sees the action in full, with secrets redacted, even when it repeats a document they could not
+  open themselves. An approval given without seeing the action would be worth nothing.
+
+## Documents and memory
+
+- A document can be limited to roles and people. A search by an agent or a workflow applies the rights of the person
+  who started the run, before anything is ranked. The model cannot change whose rights apply.
+- What a run produced from a restricted document or from personal memory is hidden from everyone else: the output, the
+  tool data, the steps of a workflow and the live events. Restricting a document later also covers earlier runs.
+- Personal memory can be read only by its owner. The database enforces this, not only the application.
+- Files are recognized by their content and read in a separate process with limits on time and size. The memory limit
+  works on Linux and macOS only. Their names never become paths.
+- Passages, memories and tool results are marked as data when they are sent to a model. This lowers the risk of prompt
+  injection and does not remove it. Do not give an agent that reads untrusted documents a powerful tool without an
+  approval.
 
 ## MCP servers
 

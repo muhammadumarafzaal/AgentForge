@@ -15,6 +15,8 @@ apps/api
     services/            logic shared by routes
     gateway/             one adapter per model provider
     execution/           agent configuration, tools, LangGraph loop, run lifecycle
+    workflows/           definition, validation, compiler, step handlers, checkpoints
+    knowledge/           file parsing, passages, embeddings, retrieval
     main.py              API process
     worker.py            worker process
 apps/web
@@ -45,6 +47,10 @@ the new table in the migration, then `uv run alembic upgrade head` and
 
 **Add a kind of tool.** Write a function that returns `BoundTool` objects for a run and add it to `SOURCES`
 in `execution/toolbox.py`.
+
+**Add a workflow step type.** Add its node and configuration to `workflows/definition.py`, write a handler in
+`workflows/nodes/` and list it in `HANDLERS`. In the web app, add it to `lib/workflow.ts`, `node-settings.tsx` and the
+palette in `editor.tsx`.
 
 **Add a model provider.** Implement `ModelProvider` in `gateway/`, declare its capabilities, and register it
 in `gateway/factory.py`.
