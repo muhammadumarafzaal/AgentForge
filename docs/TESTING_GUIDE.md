@@ -6,7 +6,9 @@
 | Web units | Vitest | `apps/web/tests` | nothing |
 | Browser | Playwright | `apps/web/e2e` | the whole application |
 
-CI runs all three on every push. The browser tests run there against the container images.
+CI runs all three on every push to `main` and to branches named `ci/...`. The browser tests run there against
+the container images, followed by a backup and a restore of the database. On a small computer, pushing to a
+`ci/...` branch is faster than running everything locally.
 
 ## API tests
 
@@ -44,6 +46,28 @@ npm run test:e2e
 `E2E_BASE_URL` changes the address, which is `http://localhost:3000` by default. Each test registers its own
 account, so the tests can run repeatedly against the same database. After a failure, open the trace with
 `npx playwright show-trace <path>`.
+
+`accessibility.spec.ts` checks every page with axe, in the dark and the light theme. Add new pages to its list.
+
+## Scenarios that must stay covered
+
+| Scenario | Test |
+| --- | --- |
+| Access across organizations is denied | `test_tenancy.py` |
+| People without the permission cannot edit agents | `test_agents.py::test_agents_are_isolated_and_role_restricted` |
+| Invalid model output is handled | `test_output_schema.py`, `test_gateway.py::test_truncated_stream_is_reported_as_bad_output` |
+| Tool permissions are enforced | `test_mcp.py::test_denied_and_disabled_tools_cannot_be_used` |
+| Workflows branch | `test_workflow_runs.py::test_branches_follow_the_data` |
+| Workflow steps are retried | `test_workflow_runs.py::test_retries_record_every_attempt` |
+| Workflows resume from a checkpoint | `test_workflow_runs.py::test_after_a_crash_completed_nodes_are_not_repeated` |
+| MCP failures are contained | `test_mcp.py::test_a_crashed_server_fails_the_call_and_then_fails_fast` |
+| Searches respect the access to documents | `test_knowledge.py::test_a_restricted_workspace_hides_its_knowledge`, `TestRestrictedDocuments` |
+| Metrics have the expected values | `test_evaluation_metrics.py`, `test_evaluation_statistics.py` |
+| Traces are created | `test_traces.py` |
+| Secrets stay out of logs | `test_deployments.py::test_the_key_never_reaches_the_log`, `test_mcp.py::test_the_credential_is_sent_but_never_shown` |
+| Quotas and rate limits apply | `test_usage.py`, `test_deployments.py::test_rate_limits_of_the_key_and_the_deployment` |
+| An approval blocks a sensitive action | `test_approvals.py::test_an_approval_blocks_the_action_until_it_is_given` |
+| A deployment uses the version that was chosen | `test_deployments.py::test_a_deployment_keeps_its_version_until_someone_deploys_or_rolls_back` |
 
 ## What a change needs
 
