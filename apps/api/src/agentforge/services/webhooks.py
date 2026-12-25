@@ -29,12 +29,16 @@ from agentforge.models import (
     TEST_EVENT,
     AgentRun,
     AgentVersion,
+    Approval,
     DeliveryStatus,
     Deployment,
     DeploymentRevision,
+    NodeExecution,
     WebhookDelivery,
     WebhookEndpoint,
     WebhookEvent,
+    WorkflowRun,
+    WorkflowVersion,
 )
 from agentforge.services.audit import record_audit
 
@@ -96,6 +100,7 @@ async def _publish(
     deployment_id: UUID | None,
     event_type: WebhookEvent,
     data: dict[str, Any],
+    event_id: UUID,
 ) -> list[UUID]:
     endpoints = await session.scalars(
         select(WebhookEndpoint).where(
@@ -109,7 +114,6 @@ async def _publish(
         )
     )
     payload = {"type": event_type, "timestamp": datetime.now(UTC).isoformat(), "data": data}
-    event_id = uuid4()
     return [
         add_delivery(session, endpoint, event_type, payload, event_id) for endpoint in endpoints
     ]
@@ -118,33 +122,52 @@ async def _publish(
 _RUN_EVENTS = {"succeeded": WebhookEvent.RUN_SUCCEEDED, "failed": WebhookEvent.RUN_FAILED}
 
 
-async def add_run_event(session: AsyncSession, run: AgentRun) -> list[UUID]:
-    """Store the deliveries for a run that just ended. Send them with send_soon() after the commit.
-
-    The payload says what happened, without the input or the output: whoever may read those asks
-    the API for them.
-    """
-    event_type = _RUN_EVENTS.get(run.status)
-    # An experiment would announce hundreds of runs that nobody waits for.
-    if event_type is None or run.experiment_id is not None:
-        return []
-    version = await session.scalar(
-        select(AgentVersion.number).where(AgentVersion.id == run.agent_version_id)
-    )
-    deployment = (
+async def _deployment(session: AsyncSession, run: AgentRun | WorkflowRun) -> dict[str, Any]:
+    row = (
         await session.execute(
             select(Deployment.slug, DeploymentRevision.number)
             .join(DeploymentRevision, DeploymentRevision.deployment_id == Deployment.id)
             .where(DeploymentRevision.id == run.deployment_revision_id)
         )
     ).one_or_none()
+    return {"deployment": row.slug if row else None, "revision": row.number if row else None}
+
+
+async def _subject(session: AsyncSession, run: AgentRun | WorkflowRun) -> dict[str, Any]:
+    if isinstance(run, AgentRun):
+        version = select(AgentVersion.number).where(AgentVersion.id == run.agent_version_id)
+        return {
+            "run_type": "agent",
+            "agent_id": str(run.agent_id),
+            "agent_version": await session.scalar(version),
+        }
+    version = select(WorkflowVersion.number).where(WorkflowVersion.id == run.workflow_version_id)
+    return {
+        "run_type": "workflow",
+        "workflow_id": str(run.workflow_id),
+        "workflow_version": await session.scalar(version),
+    }
+
+
+async def add_run_event(session: AsyncSession, run: AgentRun | WorkflowRun) -> list[UUID]:
+    """Store the deliveries for a run that just ended. Send them with send_soon() after the commit.
+
+    An agent run inside a workflow is a step of it, so only the workflow run is announced.
+
+    The payload says what happened, without the input or the output: whoever may read those asks
+    the API for them.
+    """
+    event_type = _RUN_EVENTS.get(run.status)
+    if event_type is None:
+        return []
+    # An experiment would announce hundreds of runs that nobody waits for.
+    if isinstance(run, AgentRun) and (run.node_execution_id or run.experiment_id):
+        return []
     data = {
         "run_id": str(run.id),
         "status": run.status,
-        "agent_id": str(run.agent_id),
-        "agent_version": version,
-        "deployment": deployment.slug if deployment else None,
-        "revision": deployment.number if deployment else None,
+        **await _subject(session, run),
+        **await _deployment(session, run),
         "is_mock": run.is_mock,
         "error_code": run.error_code,
         "input_tokens": run.input_tokens,
@@ -153,7 +176,50 @@ async def add_run_event(session: AsyncSession, run: AgentRun) -> list[UUID]:
         "created_at": run.created_at.isoformat(),
         "finished_at": run.finished_at.isoformat() if run.finished_at else None,
     }
-    return await _publish(session, run.organization_id, run.deployment_id, event_type, data)
+    return await _publish(
+        session, run.organization_id, run.deployment_id, event_type, data, uuid4()
+    )
+
+
+async def add_approval_event(session: AsyncSession, approval: Approval) -> None:
+    """Store the deliveries for a new approval. Send them with send_event() after the commit.
+
+    The payload does not say what is to be approved: only people who may decide can read that.
+    """
+    workflow_run_id = approval.workflow_run_id
+    if approval.agent_run_id:
+        workflow_run_id = await session.scalar(
+            select(NodeExecution.run_id)
+            .join(AgentRun, AgentRun.node_execution_id == NodeExecution.id)
+            .where(AgentRun.id == approval.agent_run_id)
+        )
+    # A deployment is called for the whole run, not for a step of it.
+    run: AgentRun | WorkflowRun
+    if workflow_run_id:
+        run = await session.get_one(WorkflowRun, workflow_run_id)
+    else:
+        run = await session.get_one(AgentRun, approval.agent_run_id)
+        # Nobody can approve a step of an experiment. The run is stopped at once.
+        if run.experiment_id:
+            return
+    data = {
+        "approval_id": str(approval.id),
+        "kind": approval.kind,
+        "run_type": "agent" if approval.agent_run_id else "workflow",
+        "run_id": str(approval.agent_run_id or approval.workflow_run_id),
+        # Also set for an agent run inside a workflow. Its caller knows only the workflow run.
+        "workflow_run_id": str(workflow_run_id) if workflow_run_id else None,
+        **await _deployment(session, run),
+        "expires_at": approval.expires_at.isoformat(),
+    }
+    await _publish(
+        session,
+        approval.organization_id,
+        run.deployment_id,
+        WebhookEvent.APPROVAL_REQUESTED,
+        data,
+        approval.id,
+    )
 
 
 async def send_soon(org_id: UUID, delivery_ids: list[UUID]) -> None:
@@ -163,6 +229,19 @@ async def send_soon(org_id: UUID, delivery_ids: list[UUID]) -> None:
             await get_queue().enqueue_job("deliver_webhook", str(org_id), str(delivery_id))
     except Exception:
         log.exception("webhook_enqueue_failed", count=len(delivery_ids))
+
+
+async def send_event(org_id: UUID, event_id: UUID) -> None:
+    """Queue the deliveries of a committed event."""
+    async with session_scope(org_id=org_id) as session:
+        pending = await session.scalars(
+            select(WebhookDelivery.id).where(
+                WebhookDelivery.event_id == event_id,
+                WebhookDelivery.status == DeliveryStatus.PENDING,
+            )
+        )
+        delivery_ids = list(pending)
+    await send_soon(org_id, delivery_ids)
 
 
 async def enqueue_due() -> None:

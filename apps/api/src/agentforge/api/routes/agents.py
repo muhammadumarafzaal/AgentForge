@@ -22,19 +22,18 @@ from agentforge.core.permissions import Permission
 from agentforge.execution.config import AgentConfig
 from agentforge.execution.mcp.calls import usable_tools
 from agentforge.execution.tools import BUILTIN_TOOLS
-from agentforge.gateway.types import CAPABILITIES
 from agentforge.models import (
     Agent,
     AgentVersion,
-    CatalogModel,
+    Deployment,
     McpTool,
-    ModelProviderConfig,
     Project,
 )
 from agentforge.services.access import get_project, visible_projects
 from agentforge.services.audit import record_audit
 from agentforge.services.deployments import has_active_deployment
 from agentforge.services.knowledge import check_knowledge
+from agentforge.services.models import check_models
 
 router = APIRouter(tags=["agents"])
 
@@ -89,36 +88,6 @@ async def _out(ctx: OrgContext, agents: list[Agent]) -> list[AgentOut]:
         )
         for a in agents
     ]
-
-
-async def check_models(ctx: OrgContext, config: AgentConfig) -> None:
-    """Checks that need the database: the models exist here and accept the chosen settings."""
-    settings = config.model
-    for index, ref in enumerate(settings.candidates):
-        kind = await ctx.session.scalar(
-            select(ModelProviderConfig.kind)
-            .join(CatalogModel, CatalogModel.provider_id == ModelProviderConfig.id)
-            .where(
-                ModelProviderConfig.id == ref.provider_id,
-                ModelProviderConfig.organization_id == ctx.org_id,
-                CatalogModel.model == ref.model,
-            )
-        )
-        if kind is None:
-            raise Unprocessable(
-                f"The model {ref.model} is not in your catalog.", code="unknown_model"
-            )
-        # Fallbacks may support less; the router leaves out what they do not accept.
-        if index == 0:
-            supports = CAPABILITIES[kind]
-            if settings.temperature is not None and not supports.temperature:
-                raise Unprocessable(
-                    f"{kind} models do not accept a temperature.", code="unsupported_setting"
-                )
-            if settings.effort is not None and not supports.effort:
-                raise Unprocessable(
-                    f"{kind} models do not accept an effort level.", code="unsupported_setting"
-                )
 
 
 async def _check_mcp_tools(ctx: OrgContext, project_id: UUID, config: AgentConfig) -> None:
@@ -202,7 +171,7 @@ async def list_agents(
 @router.post("/agents", status_code=201)
 async def create_agent(body: AgentIn, ctx: WriteCtx) -> AgentOut:
     await get_project(ctx, body.project_id, active=True)
-    await check_models(ctx, body.config)
+    await check_models(ctx.session, ctx.org_id, body.config)
     await _check_mcp_tools(ctx, body.project_id, body.config)
     await check_knowledge(ctx, body.project_id, body.config)
     agent = Agent(
@@ -237,7 +206,7 @@ async def update_agent(agent_id: UUID, body: AgentPatch, ctx: WriteCtx) -> Agent
     agent = await get_agent(ctx, agent_id, lock=body.archived is not None)
     changes = body.model_dump(exclude_none=True)
     archived = changes.pop("archived", None)
-    if archived and await has_active_deployment(ctx.session, agent.id):
+    if archived and await has_active_deployment(ctx.session, Deployment.agent_id == agent.id):
         raise Conflict("Pause the deployments of this agent first.", code="agent_deployed")
     for field, value in changes.items():
         setattr(agent, field, value)
@@ -276,7 +245,7 @@ async def save_version(agent_id: UUID, body: VersionIn, ctx: WriteCtx) -> Versio
     agent = await get_agent(ctx, agent_id, lock=True)
     if agent.archived_at is not None:
         raise Conflict("Restore this agent before editing it.", code="archived")
-    await check_models(ctx, body.config)
+    await check_models(ctx.session, ctx.org_id, body.config)
     await _check_mcp_tools(ctx, agent.project_id, body.config)
     await check_knowledge(ctx, agent.project_id, body.config)
     number = (await latest_version(ctx, agent_id)).number + 1

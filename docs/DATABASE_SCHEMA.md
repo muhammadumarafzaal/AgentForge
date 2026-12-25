@@ -48,12 +48,14 @@ erDiagram
   datasets ||--o{ dataset_versions : dataset_id
   users o|--o{ datasets : created_by
   projects ||--o{ datasets : project_id
-  agent_versions ||--o{ deployment_revisions : agent_version_id
+  agent_versions o|--o{ deployment_revisions : agent_version_id
   users o|--o{ deployment_revisions : created_by
   deployments ||--o{ deployment_revisions : deployment_id
-  agents ||--o{ deployments : agent_id
+  workflow_versions o|--o{ deployment_revisions : workflow_version_id
+  agents o|--o{ deployments : agent_id
   users o|--o{ deployments : created_by
   projects ||--o{ deployments : project_id
+  workflows o|--o{ deployments : workflow_id
   documents ||--o{ document_chunks : document_id
   documents ||--o{ document_chunks : knowledge_base_id
   users o|--o{ documents : created_by
@@ -111,7 +113,10 @@ erDiagram
   webhook_endpoints ||--o{ webhook_deliveries : endpoint_id
   users o|--o{ webhook_endpoints : created_by
   deployments o|--o{ webhook_endpoints : deployment_id
+  api_keys o|--o{ workflow_runs : api_key_id
   users o|--o{ workflow_runs : created_by
+  deployments o|--o{ workflow_runs : deployment_id
+  deployment_revisions o|--o{ workflow_runs : deployment_revision_id
   projects ||--o{ workflow_runs : project_id
   workflows ||--o{ workflow_runs : workflow_id
   workflow_versions ||--o{ workflow_runs : workflow_version_id
@@ -371,7 +376,8 @@ erDiagram
 | --- | --- | --- | --- |
 | deployment_id | UUID |  | deployments |
 | number | INTEGER |  |  |
-| agent_version_id | UUID |  | agent_versions |
+| agent_version_id | UUID | yes | agent_versions |
+| workflow_version_id | UUID | yes | workflow_versions |
 | rollback_of | INTEGER | yes |  |
 | note | VARCHAR(500) |  |  |
 | created_by | UUID | yes | users |
@@ -384,7 +390,8 @@ erDiagram
 | Column | Type | Null | References |
 | --- | --- | --- | --- |
 | project_id | UUID |  | projects |
-| agent_id | UUID |  | agents |
+| agent_id | UUID | yes | agents |
+| workflow_id | UUID | yes | workflows |
 | name | VARCHAR(120) |  |  |
 | slug | VARCHAR(63) |  |  |
 | status | VARCHAR(32) |  |  |
@@ -982,6 +989,9 @@ erDiagram
 | output_tokens | INTEGER |  |  |
 | cost_usd | NUMERIC(14, 8) | yes |  |
 | idempotency_key | VARCHAR(100) | yes |  |
+| deployment_id | UUID | yes | deployments |
+| deployment_revision_id | UUID | yes | deployment_revisions |
+| api_key_id | UUID | yes | api_keys |
 | active_ms | INTEGER |  |  |
 | lease_expires_at | TIMESTAMP WITH TIME ZONE | yes |  |
 | created_by | UUID | yes | users |

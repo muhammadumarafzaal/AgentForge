@@ -4,10 +4,12 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from uuid import UUID
 
+from agentforge.execution import toolbox
 from agentforge.execution.runner import RunExecutor
 from agentforge.execution.toolbox import BoundTool
 from agentforge.execution.tools import BUILTIN_TOOLS
 from agentforge.workflows.executor import WorkflowExecutor
+from agentforge.workflows.nodes import tool as tool_node
 from tests.conftest import create_project, create_provider, owner_connection
 
 
@@ -151,6 +153,14 @@ class FakeTool:
 
     async def source(self, _session, _context, _config) -> list[BoundTool]:
         return [self.bound()]
+
+
+def guard(monkeypatch) -> FakeTool:
+    """Give workflows and agents a calculator that needs an approval."""
+    fake = FakeTool("sent", requires_approval=True)
+    monkeypatch.setattr(tool_node, "find_tool", fake.bound)
+    monkeypatch.setattr(toolbox, "SOURCES", (fake.source,))
+    return fake
 
 
 async def until(happened: Callable[[], Awaitable[bool]]) -> None:

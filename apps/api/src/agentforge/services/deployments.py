@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import ColumnElement, Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from agentforge.models import Deployment, DeploymentRevision, DeploymentStatus
@@ -32,10 +32,8 @@ async def live_revision(session: AsyncSession, deployment_id: UUID) -> Deploymen
     return revision
 
 
-async def has_active_deployment(session: AsyncSession, agent_id: UUID) -> bool:
+async def has_active_deployment(session: AsyncSession, target: ColumnElement[bool]) -> bool:
     found = await session.scalar(
-        select(Deployment.id)
-        .where(Deployment.agent_id == agent_id, Deployment.status == DeploymentStatus.ACTIVE)
-        .limit(1)
+        select(Deployment.id).where(target, Deployment.status == DeploymentStatus.ACTIVE).limit(1)
     )
     return found is not None

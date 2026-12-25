@@ -228,7 +228,7 @@ class RunExecutor:
                     **self._totals(),
                 )
             )
-            approval = add_approval(
+            approval = await add_approval(
                 session,
                 org_id=self.org_id,
                 project_id=context.project_id,

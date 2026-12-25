@@ -9,7 +9,7 @@ import { DeploymentStatus } from "@/components/deployments/deployment-status";
 import { PAGE_SIZE, Pagination } from "@/components/pagination";
 import { EmptyState, ErrorState, ListSkeleton, PageHeader } from "@/components/states";
 import { Button } from "@/components/ui/button";
-import { useDeployments, type Deployment } from "@/lib/deployments";
+import { targetOf, useDeployments, type Deployment } from "@/lib/deployments";
 import { formatRelative } from "@/lib/format";
 import { useSession } from "@/lib/session";
 
@@ -26,7 +26,8 @@ function DeploymentRow({ deployment }: { deployment: Deployment }) {
         </Link>
         <span className="ml-2 font-mono text-xs text-muted-foreground">{deployment.slug}</span>
         <p className="text-sm text-muted-foreground">
-          {deployment.agent_name} <span className="font-mono text-xs">v{live.version}</span>
+          {targetOf(deployment).kind === "agent" ? "Agent" : "Workflow"}: {deployment.target_name}{" "}
+          <span className="font-mono text-xs">v{live.version}</span>
           {" · "}
           {live.rollback_of === null ? "Deployed" : "Rolled back"} {formatRelative(live.created_at)}
         </p>
@@ -43,14 +44,14 @@ export default function DeploymentsPage() {
   const deployments = useDeployments(`limit=${PAGE_SIZE}&offset=${offset}`);
   const deploy = can("deployments:write") && (
     <Button onClick={() => setDeploying(true)}>
-      <Plus aria-hidden /> Deploy an agent
+      <Plus aria-hidden /> Create deployment
     </Button>
   );
   return (
     <>
       <PageHeader
         title="Deployments"
-        description="Agent versions that other programs can call over HTTP."
+        description="Agents and workflows that other programs can call over HTTP."
         actions={deployments.data?.items.length ? deploy : null}
       />
       {deployments.error ? (
@@ -60,8 +61,8 @@ export default function DeploymentsPage() {
       ) : deployments.data.items.length === 0 ? (
         <EmptyState icon={Rocket} title="No deployments yet" action={deploy}>
           {can("deployments:write")
-            ? "Deploy a version of an agent to give it a stable address. It stays on that version until you change it."
-            : "Ask a developer to deploy an agent."}
+            ? "Deploy a version of an agent or workflow to give it a stable address. It stays on that version until you change it."
+            : "Ask a developer to deploy an agent or a workflow."}
         </EmptyState>
       ) : (
         <>

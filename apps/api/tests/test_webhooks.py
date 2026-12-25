@@ -15,13 +15,33 @@ from agentforge.core import outbound
 from agentforge.core.config import get_settings
 from agentforge.core.db import session_scope
 from agentforge.execution.queue import get_queue
+from agentforge.execution.runner import RunExecutor
 from agentforge.gateway.types import ErrorKind, ProviderError
 from agentforge.models import WebhookDelivery, WebhookEndpoint
-from agentforge.services import webhooks
+from agentforge.services import approvals, webhooks
 from tests.conftest import create_agent
-from tests.deployment_support import call_and_execute, caller, create_key, deploy
+from tests.deployment_support import (
+    call,
+    call_and_execute,
+    caller,
+    create_key,
+    deploy,
+    deploy_workflow,
+)
 from tests.mcp_support import run_jobs
-from tests.support import ScriptedProvider, execute, says
+from tests.support import ScriptedProvider, calls, execute, says
+from tests.workflow_support import (
+    advance,
+    approval,
+    begin,
+    chain,
+    guard,
+    node,
+    pending,
+    save,
+    start,
+    tool,
+)
 
 
 @dataclass
@@ -118,6 +138,7 @@ async def test_a_finished_run_is_announced_with_a_valid_signature(app, owner, re
     assert abs(int(headers["webhook-timestamp"]) - datetime.now(UTC).timestamp()) < 60
     data = json.loads(body)["data"]
     assert (data["run_id"], data["deployment"], data["revision"]) == (run["id"], "helper", 1)
+    assert (data["run_type"], data["agent_id"]) == ("agent", agent["id"])
     # Neither input nor output leaves the platform this way.
     assert b"Private answer" not in body
     assert b"Hello" not in body
@@ -128,6 +149,146 @@ async def test_a_finished_run_is_announced_with_a_valid_signature(app, owner, re
         ("succeeded", 1, 200)
     }
     assert log[0]["response_excerpt"] == "ok"
+
+
+@pytest.fixture
+def no_expiry(monkeypatch):
+    """run_jobs() would wait for the expiry of an approval, which is days away."""
+
+    async def skip(*_args) -> None:
+        return None
+
+    monkeypatch.setattr(approvals, "enqueue_expiry", skip)
+
+
+def sent(receiver: Receiver) -> list[dict]:
+    return [json.loads(body) for _, body in receiver.requests]
+
+
+async def test_a_finished_workflow_run_is_announced_once(app, owner, receiver):
+    """The agent inside it is a step of the run, so it sends no events of its own."""
+    agent, _ = await create_agent(owner)
+    step = node("agent", agent_version_id=agent["latest_version_id"], input="Secret question")
+    flow = chain(start("q"), step, tool("tool", "{{ input.q }}"), output="{{ nodes.agent.text }}")
+    workflow = await save(owner, flow)
+    deployment = await deploy_workflow(owner, workflow)
+    await subscribe(owner, receiver.url, deployment_id=deployment["id"])
+    client = caller(app, (await create_key(owner))["key"])
+    runs = {}
+    for expression, status in (("1 + 1", "succeeded"), ("1 / 0", "failed")):
+        run_id = (await call(client, {"q": expression})).json()["id"]
+        run = await advance(owner, {"id": run_id}, ScriptedProvider(says("Private answer")))
+        assert run["status"] == status, run
+        runs[f"run.{status}"] = run
+    # A run that a person starts belongs to no deployment.
+    by_hand = await begin(owner, workflow, {"q": "1 + 1"})
+    await advance(owner, by_hand, ScriptedProvider(says("Hi")))
+    await run_jobs()
+
+    events = {event["type"]: event["data"] for event in sent(receiver)}
+    assert events.keys() == runs.keys()
+    assert len(receiver.requests) == 2
+    for event_type, data in events.items():
+        run = runs[event_type]
+        assert data["run_type"] == "workflow"
+        assert (data["run_id"], data["workflow_id"]) == (run["id"], workflow["id"])
+        assert (data["workflow_version"], data["deployment"], data["revision"]) == (1, "helper", 1)
+        assert (data["output_tokens"], data["error_code"]) == (
+            run["output_tokens"],
+            run["error_code"],
+        )
+        assert "error_message" not in data
+    assert "Private answer" not in str(events)
+    assert "Secret question" not in str(events)
+
+
+async def test_an_approval_is_announced_without_what_it_is_about(app, owner, receiver, no_expiry):
+    flow = chain(start("q"), approval(title="Pay {{ input.q }}?", message="Private"))
+    deployment = await deploy_workflow(owner, await save(owner, flow))
+    webhook = await subscribe(
+        owner, receiver.url, events=["approval.requested"], deployment_id=deployment["id"]
+    )
+    not_interested = await subscribe(owner, receiver.url, events=["run.failed"])
+    client = caller(app, (await create_key(owner))["key"])
+    run_id = (await call(client, {"q": "Mallory"})).json()["id"]
+    await advance(owner, {"id": run_id})
+    # A worker that looks at the waiting run again does not announce it again.
+    await advance(owner, {"id": run_id})
+    await run_jobs()
+
+    [(headers, body)] = receiver.requests
+    assert verify(webhook["secret"], headers, body)
+    [request] = await pending(owner)
+    event = json.loads(body)
+    assert event["type"] == "approval.requested"
+    expires_at = event["data"].pop("expires_at")
+    assert datetime.fromisoformat(expires_at) == datetime.fromisoformat(request["expires_at"])
+    # Nothing else is in there: no title, no message and no arguments.
+    assert event["data"] == {
+        "approval_id": request["id"],
+        "kind": "workflow_node",
+        "run_type": "workflow",
+        "run_id": run_id,
+        "workflow_run_id": run_id,
+        "deployment": "helper",
+        "revision": 1,
+    }
+    assert await deliveries(owner, not_interested) == []
+
+
+async def test_a_tool_call_that_needs_an_approval_is_announced(
+    app, owner, receiver, no_expiry, monkeypatch
+):
+    guard(monkeypatch)
+    agent, _ = await create_agent(owner, tools=["calculator"])
+    await deploy(owner, agent, "agent")
+    step = node("agent", agent_version_id=agent["latest_version_id"], input="Go")
+    await deploy_workflow(owner, await save(owner, chain(start(), step)), "flow")
+    await subscribe(owner, receiver.url)
+    client = caller(app, (await create_key(owner))["key"])
+    asks = calls("calculator", {"expression": "1234"})
+
+    alone = (await call(client, "Go", "agent")).json()["id"]
+    await RunExecutor(owner.org_id, UUID(alone), ScriptedProvider(asks)).execute()
+    in_workflow = (await call(client, {}, "flow")).json()["id"]
+    await advance(owner, {"id": in_workflow}, ScriptedProvider(asks))
+    await run_jobs()
+
+    # The runs themselves have not ended, so there is nothing else to tell.
+    events = sent(receiver)
+    assert {event["type"] for event in events} == {"approval.requested"}
+    by_deployment = {event["data"]["deployment"]: event["data"] for event in events}
+    assert len(events) == 2
+    assert {data["run_type"] for data in by_deployment.values()} == {"agent"}
+    assert {data["kind"] for data in by_deployment.values()} == {"tool_call"}
+    data = by_deployment["agent"]
+    assert (data["run_id"], data["workflow_run_id"]) == (alone, None)
+    data = by_deployment["flow"]
+    # The caller knows the workflow run, and people decide about the agent run inside it.
+    assert data["workflow_run_id"] == in_workflow
+    [request] = await pending(owner, workflow_run_id=in_workflow)
+    assert (data["run_id"], data["approval_id"]) == (request["agent_run_id"], request["id"])
+    assert "1234" not in str(events)
+    assert "calculator" not in str(events)
+
+
+async def test_an_approval_event_survives_a_queue_that_is_down(
+    owner, receiver, no_expiry, monkeypatch
+):
+    webhook = await subscribe(owner, receiver.url)
+    run = await begin(owner, await save(owner, chain(start(), approval())))
+
+    async def down(*_args, **_kwargs):
+        raise ConnectionError
+
+    with monkeypatch.context() as broken:
+        broken.setattr(get_queue(), "enqueue_job", down)
+        assert (await advance(owner, run))["status"] == "waiting_approval"
+    [delivery] = await deliveries(owner, webhook)
+    assert (delivery["status"], delivery["event_type"]) == ("pending", "approval.requested")
+    await webhooks.enqueue_due()
+    await run_jobs()
+    assert [event["type"] for event in sent(receiver)] == ["approval.requested"]
 
 
 async def test_only_matching_endpoints_receive_an_event(owner, receiver):

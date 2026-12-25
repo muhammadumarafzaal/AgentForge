@@ -15,7 +15,6 @@ from agentforge.api.evaluation_schemas import (
     MetricOut,
     ResourcePatch,
 )
-from agentforge.api.routes.agents import check_models
 from agentforge.api.schemas import Page
 from agentforge.core.errors import Conflict, Unprocessable
 from agentforge.core.permissions import Permission
@@ -32,6 +31,7 @@ from agentforge.gateway.types import CAPABILITIES
 from agentforge.models import Evaluator, EvaluatorVersion, ModelProviderConfig
 from agentforge.services.access import get_project
 from agentforge.services.evaluation import apply_patch, audit, get_evaluator, visible
+from agentforge.services.models import check_models
 
 router = APIRouter(prefix="/evaluators", tags=["evaluation"])
 
@@ -92,7 +92,8 @@ async def _out(ctx: OrgContext, evaluators: list[Evaluator]) -> list[EvaluatorOu
 async def _check(ctx: OrgContext, config: EvaluatorConfig) -> None:
     """Checks that need the database: the models exist here and can do what is asked."""
     if isinstance(config, Judge):
-        await check_models(ctx, AgentConfig(model=ModelSettings(primary=config.model)))
+        settings = AgentConfig(model=ModelSettings(primary=config.model))
+        await check_models(ctx.session, ctx.org_id, settings)
     elif isinstance(config, SemanticSimilarity):
         kind = await ctx.session.scalar(
             select(ModelProviderConfig.kind).where(

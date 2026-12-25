@@ -1,9 +1,17 @@
 from datetime import datetime
 from decimal import Decimal
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal, Self
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, Field, StringConstraints, field_serializer
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    Field,
+    JsonValue,
+    StringConstraints,
+    field_serializer,
+    model_validator,
+)
 
 from agentforge.api.schemas import Input, Name, Output
 from agentforge.models import ApiKeyScope, DeploymentStatus, RunStatus
@@ -17,13 +25,22 @@ RequestsPerMinute = Annotated[int, Field(ge=1, le=6000)]
 
 
 class DeploymentIn(Input):
-    agent_id: UUID
+    """Deploys either an agent or a workflow."""
+
+    agent_id: UUID | None = None
+    workflow_id: UUID | None = None
     # Omit to deploy the latest version. The deployment stays on it when newer ones are saved.
-    agent_version_id: UUID | None = None
+    version_id: UUID | None = None
     name: Name
     slug: Slug
     note: Note = ""
     requests_per_minute: RequestsPerMinute = 60
+
+    @model_validator(mode="after")
+    def _one_target(self) -> Self:
+        if (self.agent_id is None) == (self.workflow_id is None):
+            raise ValueError("Give either agent_id or workflow_id.")
+        return self
 
 
 class DeploymentPatch(Input):
@@ -33,7 +50,8 @@ class DeploymentPatch(Input):
 
 
 class RevisionIn(Input):
-    agent_version_id: UUID
+    # A version of the agent or workflow that is deployed.
+    version_id: UUID
     note: Note = ""
 
 
@@ -46,7 +64,7 @@ class RollbackIn(Input):
 class RevisionOut(BaseModel):
     id: UUID
     number: int
-    agent_version_id: UUID
+    version_id: UUID
     version: int
     rollback_of: int | None
     note: str
@@ -57,8 +75,11 @@ class RevisionOut(BaseModel):
 class DeploymentOut(BaseModel):
     id: UUID
     project_id: UUID
-    agent_id: UUID
-    agent_name: str
+    # Exactly one of the two is set.
+    agent_id: UUID | None
+    workflow_id: UUID | None
+    # The name of the agent or workflow.
+    target_name: str
     name: str
     slug: str
     status: DeploymentStatus
@@ -98,7 +119,10 @@ MAX_WAIT_SECONDS = 25
 
 
 class InvokeIn(Input):
-    input: Annotated[str, StringConstraints(min_length=1, max_length=100_000)]
+    # Text for an agent. For a workflow, an object with the fields of its Start step.
+    input: (
+        Annotated[str, StringConstraints(min_length=1, max_length=100_000)] | dict[str, JsonValue]
+    )
     # sync waits for the result, async returns at once, stream sends Server-Sent Events.
     mode: Literal["sync", "async", "stream"] = "sync"
     # Only for sync. A run that takes longer continues, and the answer says how to follow it. The
@@ -112,13 +136,14 @@ class InvocationErrorOut(BaseModel):
 
 
 class DeploymentRunOut(BaseModel):
-    """A run as the caller of a deployment sees it, without the agent's configuration or tools."""
+    """A run as the caller of a deployment sees it, without configuration, tools or steps."""
 
     id: UUID
     deployment: str
     revision: int
     status: RunStatus
-    output: str | None
+    # Text from an agent, any JSON value from a workflow.
+    output: Any
     error: InvocationErrorOut | None
     # True when the mock provider answered instead of a real model.
     is_mock: bool

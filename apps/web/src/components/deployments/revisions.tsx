@@ -12,29 +12,37 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { api } from "@/lib/api";
+import { api, type AgentVersion, type WorkflowVersion } from "@/lib/api";
 import {
   LIST_LIMIT,
-  agentVersionQuery,
-  useAgentVersions,
+  targetOf,
   useInvalidate,
   useRevisions,
+  useVersions,
+  versionQuery,
   type Deployment,
   type Revision,
+  type Target,
 } from "@/lib/deployments";
 import { formatDate } from "@/lib/format";
 import { useSession } from "@/lib/session";
+import { comparable } from "@/lib/workflow";
+
+const settings = (version: AgentVersion | WorkflowVersion) =>
+  "config" in version ? version.config : comparable(version.definition);
 
 /** What changes for callers when one version replaces another. */
 function VersionChanges({
+  kind,
   before,
   after,
 }: {
+  kind: Target["kind"];
   before: { id: string; number: number };
   after: { id: string; number: number };
 }) {
-  const from = useQuery(agentVersionQuery(before.id));
-  const to = useQuery(agentVersionQuery(after.id));
+  const from = useQuery(versionQuery(kind, before.id));
+  const to = useQuery(versionQuery(kind, after.id));
   const error = from.error ?? to.error;
   if (error)
     return (
@@ -49,8 +57,8 @@ function VersionChanges({
   if (!from.data || !to.data) return <Skeleton className="h-20 w-full" />;
   return (
     <ConfigChanges
-      before={{ label: `Version ${before.number}`, config: from.data.config }}
-      after={{ label: `Version ${after.number}`, config: to.data.config }}
+      before={{ label: `Version ${before.number}`, config: settings(from.data) }}
+      after={{ label: `Version ${after.number}`, config: settings(to.data) }}
     />
   );
 }
@@ -67,20 +75,21 @@ export function GoLive({
 }) {
   const invalidate = useInvalidate("deployments");
   const { live } = deployment;
-  const versions = useAgentVersions(target ? "" : deployment.agent_id);
-  const choices = versions.data?.items.filter((v) => v.id !== live.agent_version_id) ?? [];
+  const deployed = targetOf(deployment);
+  const versions = useVersions(target ? null : deployed);
+  const choices = versions.data?.items.filter((v) => v.id !== live.version_id) ?? [];
   const [chosen, setChosen] = useState<string | null>(null);
   const [note, setNote] = useState("");
   const picked = choices.find((v) => v.id === chosen) ?? choices[0];
   const next = target
-    ? { id: target.agent_version_id, number: target.version }
+    ? { id: target.version_id, number: target.version }
     : picked && { id: picked.id, number: picked.number };
   const save = useMutation({
     mutationFn: () =>
       target
         ? api.post(`/deployments/${deployment.id}/rollback`, { revision: target.number, note })
         : api.post(`/deployments/${deployment.id}/revisions`, {
-            agent_version_id: next?.id,
+            version_id: next?.id,
             note,
           }),
     onSuccess: async () => {
@@ -96,7 +105,7 @@ export function GoLive({
       title={target ? `Roll back to revision ${target.number}` : "Deploy another version"}
       description={
         nothing
-          ? "The agent has no version other than the live one. Save a new version of the agent first."
+          ? `The ${deployed.kind} has no version other than the live one. Save a new version of it first.`
           : target
             ? `Version ${target.version} goes live again for all callers. This adds a revision, so it can be undone.`
             : "The version goes live for all callers at once. Runs in progress finish on the old one."
@@ -137,7 +146,8 @@ export function GoLive({
           {next && (
             <div className="max-h-72 overflow-y-auto">
               <VersionChanges
-                before={{ id: live.agent_version_id, number: live.version }}
+                kind={deployed.kind}
+                before={{ id: live.version_id, number: live.version }}
                 after={next}
               />
             </div>
@@ -149,11 +159,13 @@ export function GoLive({
 }
 
 function RevisionRow({
+  kind,
   revision,
   previous,
   isLive,
   onRollBack,
 }: {
+  kind: Target["kind"];
   revision: Revision;
   previous?: Revision;
   isLive: boolean;
@@ -204,8 +216,9 @@ function RevisionRow({
       {open && previous && (
         <div className="mt-3">
           <VersionChanges
-            before={{ id: previous.agent_version_id, number: previous.version }}
-            after={{ id: revision.agent_version_id, number: revision.version }}
+            kind={kind}
+            before={{ id: previous.version_id, number: previous.version }}
+            after={{ id: revision.version_id, number: revision.version }}
           />
         </div>
       )}
@@ -228,11 +241,12 @@ export function Revisions({ deployment }: { deployment: Deployment }) {
         {items.map((revision, index) => (
           <RevisionRow
             key={revision.id}
+            kind={targetOf(deployment).kind}
             revision={revision}
             previous={items[index + 1]}
             isLive={revision.id === live.id}
             onRollBack={
-              can("deployments:write") && revision.agent_version_id !== live.agent_version_id
+              can("deployments:write") && revision.version_id !== live.version_id
                 ? () => setTarget(revision)
                 : undefined
             }

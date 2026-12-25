@@ -1,4 +1,4 @@
-from typing import Annotated, Any
+from typing import Annotated
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends
@@ -14,6 +14,7 @@ from agentforge.api.deployment_schemas import (
     RollbackIn,
 )
 from agentforge.api.deps import OrgContext, PageDep, require
+from agentforge.api.routes import workflows
 from agentforge.api.routes.agents import get_agent, latest_version
 from agentforge.api.schemas import Page
 from agentforge.core.errors import Conflict, NotFound
@@ -26,10 +27,15 @@ from agentforge.models import (
     DeploymentStatus,
     Project,
     User,
+    Workflow,
+    WorkflowVersion,
 )
 from agentforge.services.access import visible_projects
 from agentforge.services.audit import record_audit
 from agentforge.services.deployments import live_revision, live_revisions
+from agentforge.services.workflows import runnable_definition
+
+Version = AgentVersion | WorkflowVersion
 
 router = APIRouter(prefix="/deployments", tags=["deployments"])
 
@@ -54,8 +60,13 @@ async def get_deployment(ctx: OrgContext, deployment_id: UUID, *, lock: bool = F
 
 def _revisions() -> Select[DeploymentRevision, int, str | None]:
     return (
-        select(DeploymentRevision, AgentVersion.number, User.name)
-        .join(AgentVersion, AgentVersion.id == DeploymentRevision.agent_version_id)
+        select(
+            DeploymentRevision,
+            func.coalesce(AgentVersion.number, WorkflowVersion.number),
+            User.name,
+        )
+        .outerjoin(AgentVersion, AgentVersion.id == DeploymentRevision.agent_version_id)
+        .outerjoin(WorkflowVersion, WorkflowVersion.id == DeploymentRevision.workflow_version_id)
         .outerjoin(User, User.id == DeploymentRevision.created_by)
     )
 
@@ -64,7 +75,7 @@ def _revision_out(revision: DeploymentRevision, version: int, author: str | None
     return RevisionOut(
         id=revision.id,
         number=revision.number,
-        agent_version_id=revision.agent_version_id,
+        version_id=revision.version_id,
         version=version,
         rollback_of=revision.rollback_of,
         note=revision.note,
@@ -82,10 +93,13 @@ async def _out(ctx: OrgContext, deployments: list[Deployment]) -> list[Deploymen
         )
     )
     live = {row[0].deployment_id: _revision_out(*row) for row in rows}
+    targets = [d.target_id for d in deployments]
     names = {
-        agent_id: name
-        for agent_id, name in await ctx.session.execute(
-            select(Agent.id, Agent.name).where(Agent.id.in_([d.agent_id for d in deployments]))
+        target_id: name
+        for target_id, name in await ctx.session.execute(
+            select(Agent.id, Agent.name)
+            .where(Agent.id.in_(targets))
+            .union_all(select(Workflow.id, Workflow.name).where(Workflow.id.in_(targets)))
         )
     }
     return [
@@ -93,7 +107,8 @@ async def _out(ctx: OrgContext, deployments: list[Deployment]) -> list[Deploymen
             id=d.id,
             project_id=d.project_id,
             agent_id=d.agent_id,
-            agent_name=names[d.agent_id],
+            workflow_id=d.workflow_id,
+            target_name=names[d.target_id],
             name=d.name,
             slug=d.slug,
             status=d.status,
@@ -117,45 +132,87 @@ def _audit(ctx: OrgContext, action: str, deployment_id: UUID, **details: object)
     )
 
 
-async def _deployable_agent(ctx: OrgContext, agent_id: UUID) -> Agent:
-    # The lock keeps the agent from being archived at the same moment.
-    agent = await get_agent(ctx, agent_id, lock=True)
-    if agent.archived_at is not None:
-        raise Conflict("Restore this agent before deploying it.", code="archived")
-    return agent
+async def _deployable(
+    ctx: OrgContext, agent_id: UUID | None, workflow_id: UUID | None
+) -> Agent | Workflow:
+    # The lock keeps the agent or workflow from being archived at the same moment.
+    target: Agent | Workflow
+    if workflow_id is not None:
+        target = await workflows.get_workflow(ctx, workflow_id, lock=True)
+    elif agent_id is not None:
+        target = await get_agent(ctx, agent_id, lock=True)
+    else:
+        raise RuntimeError("A deployment has an agent or a workflow")
+    if target.archived_at is not None:
+        kind = "workflow" if workflow_id else "agent"
+        raise Conflict(f"Restore this {kind} before deploying it.", code="archived")
+    return target
 
 
-async def _version(ctx: OrgContext, agent_id: UUID, version_id: UUID | None) -> AgentVersion:
-    if version_id is None:
-        return await latest_version(ctx, agent_id)
-    version = await ctx.session.scalar(
-        select(AgentVersion).where(AgentVersion.id == version_id, AgentVersion.agent_id == agent_id)
-    )
-    if version is None:
+async def _version(ctx: OrgContext, deployment: Deployment, version_id: UUID | None) -> Version:
+    """Find a version of what is deployed. Versions of anything else do not exist here."""
+    found: Version | None
+    if deployment.workflow_id is not None:
+        if version_id is None:
+            return await workflows.latest_version(ctx, deployment.workflow_id)
+        found = await ctx.session.scalar(
+            select(WorkflowVersion).where(
+                WorkflowVersion.id == version_id,
+                WorkflowVersion.workflow_id == deployment.workflow_id,
+            )
+        )
+    else:
+        if version_id is None:
+            return await latest_version(ctx, deployment.target_id)
+        found = await ctx.session.scalar(
+            select(AgentVersion).where(
+                AgentVersion.id == version_id, AgentVersion.agent_id == deployment.agent_id
+            )
+        )
+    if found is None:
         raise NotFound("Version not found.")
-    return version
+    return found
 
 
-def _add_revision(ctx: OrgContext, deployment_id: UUID, **fields: Any) -> None:
+async def _add_revision(
+    ctx: OrgContext,
+    deployment: Deployment,
+    version: Version,
+    number: int,
+    note: str,
+    rollback_of: int | None = None,
+) -> None:
+    if isinstance(version, WorkflowVersion):
+        await runnable_definition(ctx.session, deployment.project_id, version)
     ctx.session.add(
         DeploymentRevision(
             organization_id=ctx.org_id,
-            deployment_id=deployment_id,
+            deployment_id=deployment.id,
+            number=number,
+            agent_version_id=version.id if isinstance(version, AgentVersion) else None,
+            workflow_version_id=version.id if isinstance(version, WorkflowVersion) else None,
+            rollback_of=rollback_of,
+            note=note,
             created_by=ctx.user.id,
-            **fields,
         )
     )
 
 
 @router.get("")
 async def list_deployments(
-    ctx: ReadCtx, page: PageDep, project_id: UUID | None = None, agent_id: UUID | None = None
+    ctx: ReadCtx,
+    page: PageDep,
+    project_id: UUID | None = None,
+    agent_id: UUID | None = None,
+    workflow_id: UUID | None = None,
 ) -> Page[DeploymentOut]:
     query = visible_deployments(ctx)
     if project_id:
         query = query.where(Deployment.project_id == project_id)
     if agent_id:
         query = query.where(Deployment.agent_id == agent_id)
+    if workflow_id:
+        query = query.where(Deployment.workflow_id == workflow_id)
     total = await ctx.session.scalar(select(func.count()).select_from(query.subquery()))
     rows = await ctx.session.scalars(
         query.order_by(Deployment.name, Deployment.id).limit(page.limit).offset(page.offset)
@@ -167,24 +224,25 @@ async def list_deployments(
 
 @router.post("", status_code=201)
 async def create_deployment(body: DeploymentIn, ctx: WriteCtx) -> DeploymentOut:
-    agent = await _deployable_agent(ctx, body.agent_id)
-    version = await _version(ctx, agent.id, body.agent_version_id)
+    target = await _deployable(ctx, body.agent_id, body.workflow_id)
     deployment = Deployment(
         id=uuid4(),
         organization_id=ctx.org_id,
-        project_id=agent.project_id,
-        agent_id=agent.id,
+        project_id=target.project_id,
+        agent_id=body.agent_id,
+        workflow_id=body.workflow_id,
         name=body.name,
         slug=body.slug,
         requests_per_minute=body.requests_per_minute,
         created_by=ctx.user.id,
     )
+    version = await _version(ctx, deployment, body.version_id)
     ctx.session.add(deployment)
     try:
         await ctx.session.flush()
     except IntegrityError:
         raise Conflict("Another deployment uses this address.", code="slug_taken") from None
-    _add_revision(ctx, deployment.id, number=1, agent_version_id=version.id, note=body.note)
+    await _add_revision(ctx, deployment, version, 1, body.note)
     _audit(
         ctx,
         "deployment.created",
@@ -210,7 +268,7 @@ async def update_deployment(
     deployment = await get_deployment(ctx, deployment_id, lock=True)
     changes = body.model_dump(exclude_none=True)
     if body.status is DeploymentStatus.ACTIVE:
-        await _deployable_agent(ctx, deployment.agent_id)
+        await _deployable(ctx, deployment.agent_id, deployment.workflow_id)
     for field, value in changes.items():
         setattr(deployment, field, value)
     _audit(ctx, "deployment.updated", deployment.id, **changes)
@@ -243,24 +301,17 @@ async def list_revisions(deployment_id: UUID, ctx: ReadCtx, page: PageDep) -> Pa
 async def _go_live(
     ctx: OrgContext,
     deployment: Deployment,
-    version: AgentVersion,
+    version: Version,
     action: str,
     note: str,
     rollback_of: int | None = None,
 ) -> DeploymentOut:
     """Add a revision. The caller holds the deployment's row lock, so numbers are consecutive."""
     live = await live_revision(ctx.session, deployment.id)
-    if live.agent_version_id == version.id:
+    if live.version_id == version.id:
         raise Conflict(f"Version {version.number} is already live.", code="already_live")
     number = live.number + 1
-    _add_revision(
-        ctx,
-        deployment.id,
-        number=number,
-        agent_version_id=version.id,
-        note=note,
-        rollback_of=rollback_of,
-    )
+    await _add_revision(ctx, deployment, version, number, note, rollback_of)
     _audit(ctx, action, deployment.id, revision=number, version=version.number)
     await ctx.session.commit()
     return (await _out(ctx, [deployment]))[0]
@@ -269,23 +320,22 @@ async def _go_live(
 @router.post("/{deployment_id}/revisions", status_code=201)
 async def deploy_version(deployment_id: UUID, body: RevisionIn, ctx: WriteCtx) -> DeploymentOut:
     deployment = await get_deployment(ctx, deployment_id, lock=True)
-    version = await _version(ctx, deployment.agent_id, body.agent_version_id)
+    version = await _version(ctx, deployment, body.version_id)
     return await _go_live(ctx, deployment, version, "deployment.version_deployed", body.note)
 
 
 @router.post("/{deployment_id}/rollback", status_code=201)
 async def roll_back(deployment_id: UUID, body: RollbackIn, ctx: WriteCtx) -> DeploymentOut:
     deployment = await get_deployment(ctx, deployment_id, lock=True)
-    version = await ctx.session.scalar(
-        select(AgentVersion)
-        .join(DeploymentRevision, DeploymentRevision.agent_version_id == AgentVersion.id)
-        .where(
+    revision = await ctx.session.scalar(
+        select(DeploymentRevision).where(
             DeploymentRevision.deployment_id == deployment.id,
             DeploymentRevision.number == body.revision,
         )
     )
-    if version is None:
+    if revision is None:
         raise NotFound("Revision not found.")
+    version = await _version(ctx, deployment, revision.version_id)
     return await _go_live(
         ctx, deployment, version, "deployment.rolled_back", body.note, rollback_of=body.revision
     )

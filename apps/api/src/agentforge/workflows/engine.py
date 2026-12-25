@@ -156,7 +156,7 @@ class NodeRunner:
                     select(Approval).where(Approval.node_execution_id == execution_id)
                 )
                 if approval is None:
-                    approval = add_approval(
+                    approval = await add_approval(
                         session,
                         org_id=self._run.org_id,
                         project_id=self._run.project_id,

@@ -7,16 +7,17 @@ from contextlib import suppress
 from typing import Annotated, Any
 from uuid import UUID, uuid4
 
+import structlog
 from fastapi import APIRouter, Depends, Header, Request, Response
 from fastapi.routing import APIRoute
-from sqlalchemy import select
+from sqlalchemy import Select, select
 from sse_starlette import EventSourceResponse, ServerSentEvent
 from starlette.types import Message
 
 from agentforge.api.deployment_schemas import DeploymentRunOut, InvocationErrorOut, InvokeIn
 from agentforge.api.key_auth import KeyContext, require_scope
 from agentforge.core.db import session_scope
-from agentforge.core.errors import Conflict, NotFound, PayloadTooLarge
+from agentforge.core.errors import Conflict, NotFound, PayloadTooLarge, Unprocessable
 from agentforge.core.redis import RateLimit, enforce_rate_limit
 from agentforge.execution import events
 from agentforge.models import (
@@ -27,9 +28,13 @@ from agentforge.models import (
     DeploymentRevision,
     DeploymentStatus,
     RunStatus,
+    WorkflowRun,
 )
 from agentforge.services.deployments import live_revision
 from agentforge.services.runs import submit_run
+from agentforge.services.workflows import InvalidWorkflow, submit_workflow_run
+
+log = structlog.get_logger()
 
 MAX_BODY_BYTES = 1_000_000
 # Separate from the limit for new runs, so that following a run does not use that up.
@@ -37,16 +42,14 @@ _READS_PER_MINUTE = 300
 
 # A run that needs a decision by a person can wait for days, so nobody waits for it here.
 _WAITING = "approval.requested"
-_STOPPING = events.TERMINAL_EVENTS | {_WAITING}
-# What a caller may see of each event. Tool calls and model calls are left out.
-_PUBLIC_FIELDS: dict[str, tuple[str, ...]] = {
-    "run.started": (),
-    "text.delta": ("text",),
-    _WAITING: (),
-    "run.succeeded": ("output",),
-    "run.failed": ("error_code", "error_message"),
-    "run.cancelled": (),
+# What a caller may see of a run while it goes on. Tool calls, model calls and the steps of a
+# workflow are left out.
+_AGENT_EVENTS = {
+    "run.started": "run.started",
+    "text.delta": "text.delta",
+    events.APPROVAL_REQUESTED: _WAITING,
 }
+_WORKFLOW_EVENTS = {"run.started": "run.started", events.WORKFLOW_WAITING: _WAITING}
 
 
 class _LimitedBodyRoute(APIRoute):
@@ -109,29 +112,31 @@ async def _limit_reads(ctx: KeyContext) -> RateLimit:
 
 async def _run_out(ctx: KeyContext, deployment: Deployment, run_id: UUID) -> DeploymentRunOut:
     """Read a run that this key started. Runs of other callers are not found."""
-    row = (
-        await ctx.session.execute(
-            select(AgentRun, DeploymentRevision.number)
-            .join(DeploymentRevision, DeploymentRevision.id == AgentRun.deployment_revision_id)
-            .where(
-                AgentRun.id == run_id,
-                AgentRun.organization_id == ctx.org_id,
-                AgentRun.deployment_id == deployment.id,
-                AgentRun.api_key_id == ctx.key.id,
-            )
-            .execution_options(populate_existing=True)
+    model: type[AgentRun] | type[WorkflowRun] = WorkflowRun if deployment.workflow_id else AgentRun
+    query: Select[Any, int] = (
+        select(model, DeploymentRevision.number)
+        .join(DeploymentRevision, DeploymentRevision.id == model.deployment_revision_id)
+        .where(
+            model.id == run_id,
+            model.organization_id == ctx.org_id,
+            model.deployment_id == deployment.id,
+            model.api_key_id == ctx.key.id,
         )
-    ).one_or_none()
+        .execution_options(populate_existing=True)
+    )
+    row = (await ctx.session.execute(query)).one_or_none()
     if row is None:
         raise NotFound("Run not found.")
-    run, revision = row
+    run: AgentRun | WorkflowRun = row[0]
     error = None
     if run.error_code:
-        error = InvocationErrorOut(code=run.error_code, message=run.error_message or "")
+        # The message of a workflow names the step that failed.
+        message = "The workflow failed." if deployment.workflow_id else run.error_message or ""
+        error = InvocationErrorOut(code=run.error_code, message=message)
     return DeploymentRunOut(
         id=run.id,
         deployment=deployment.slug,
-        revision=revision,
+        revision=row[1],
         status=run.status,
         output=run.output,
         error=error,
@@ -144,48 +149,53 @@ async def _run_out(ctx: KeyContext, deployment: Deployment, run_id: UUID) -> Dep
     )
 
 
-async def _wait(run_id: UUID, seconds: int) -> None:
-    """Return when the run ends or needs a person, or when the time is up."""
-    with suppress(TimeoutError):
-        async with asyncio.timeout(seconds):
-            async for event in events.follow(run_id):
-                if event is not None and event.type in _STOPPING:
-                    return
+async def _latest(ctx: KeyContext, deployment: Deployment, run_id: UUID) -> DeploymentRunOut:
+    async with session_scope(org_id=ctx.org_id) as session:
+        return await _run_out(KeyContext(session, ctx.org_id, ctx.key), deployment, run_id)
 
 
-def _final_event(run: DeploymentRunOut) -> ServerSentEvent:
-    data = {
-        "output": run.output,
-        "error_code": run.error.code if run.error else None,
-        "error_message": run.error.message if run.error else None,
-    }
-    event_type = f"run.{run.status}"
-    shown = {field: data[field] for field in _PUBLIC_FIELDS[event_type]}
-    return ServerSentEvent(json.dumps(shown), event=event_type)
+def _final_event(run: DeploymentRunOut, event_id: str | None = None) -> ServerSentEvent:
+    data: dict[str, Any] = {}
+    if run.status is RunStatus.SUCCEEDED:
+        data = {"output": run.output}
+    elif run.error:
+        data = {"error_code": run.error.code, "error_message": run.error.message}
+    return ServerSentEvent(json.dumps(data), event=f"run.{run.status}", id=event_id)
 
 
 async def _event_stream(
     ctx: KeyContext, deployment: Deployment, run: DeploymentRunOut, after: str
 ) -> AsyncIterator[ServerSentEvent]:
-    async def latest() -> DeploymentRunOut:
-        async with session_scope(org_id=ctx.org_id) as session:
-            return await _run_out(KeyContext(session, ctx.org_id, ctx.key), deployment, run.id)
-
+    """Yield what a caller may see, until the run ends or waits for a person."""
     # The events expire some time after the run. Its result does not.
     if run.status in TERMINAL_STATUSES and not await events.read(run.id, after, block_ms=1):
         yield _final_event(run)
         return
+    names = _WORKFLOW_EVENTS if deployment.workflow_id else _AGENT_EVENTS
     async for event in events.follow(run.id, after):
-        if event is None:
-            current = await latest()
+        if event is None or event.type in events.TERMINAL_EVENTS:
+            current = await _latest(ctx, deployment, run.id)
             if current.status in TERMINAL_STATUSES:
-                yield _final_event(current)
+                yield _final_event(current, event.id if event else None)
                 return
-        elif event.type in _PUBLIC_FIELDS:
-            shown = {field: event.data.get(field) for field in _PUBLIC_FIELDS[event.type]}
-            yield ServerSentEvent(json.dumps(shown), event=event.type, id=event.id)
-            if event.type in _STOPPING:
-                return
+        elif name := names.get(event.type):
+            data = {"text": event.data["text"]} if name == "text.delta" else {}
+            yield ServerSentEvent(json.dumps(data), event=name, id=event.id)
+            # The decision may have been made since. Then the run goes on, and so does the stream.
+            if name == _WAITING:
+                current = await _latest(ctx, deployment, run.id)
+                if current.status is RunStatus.WAITING_APPROVAL:
+                    return
+
+
+async def _wait(
+    ctx: KeyContext, deployment: Deployment, run: DeploymentRunOut, seconds: int
+) -> None:
+    """Return when the run ends or needs a person, or when the time is up."""
+    with suppress(TimeoutError):
+        async with asyncio.timeout(seconds):
+            async for _ in _event_stream(ctx, deployment, run, "0"):
+                pass
 
 
 async def _stream(
@@ -221,10 +231,65 @@ _RESPONSES: dict[int | str, dict[str, Any]] = {
         "model": DeploymentRunOut,
         "description": "The run has not finished. Follow it at the address in Location.",
     },
-    409: {"description": "The deployment is paused, or the idempotency key was reused."},
+    409: {
+        "description": "The deployment is paused or cannot run, or the idempotency key was reused."
+    },
     413: {"description": "The request is too large."},
     429: {"description": "A rate limit or a quota is used up. Retry-After says how long to wait."},
 }
+
+
+async def _submit(
+    ctx: KeyContext, deployment: Deployment, body: InvokeIn, idempotency_key: str | None
+) -> UUID:
+    revision = await live_revision(ctx.session, deployment.id)
+    caller = {
+        "id": uuid4(),
+        "organization_id": ctx.org_id,
+        "project_id": deployment.project_id,
+        "deployment_id": deployment.id,
+        "deployment_revision_id": revision.id,
+        "api_key_id": ctx.key.id,
+        "trace_id": uuid4().hex,
+        "status": RunStatus.QUEUED,
+        "idempotency_key": idempotency_key,
+    }
+    if deployment.workflow_id is None:
+        if not isinstance(body.input, str):
+            raise Unprocessable(
+                "This deployment runs an agent, so the input has to be text.", code="invalid_input"
+            )
+        agent_run = AgentRun(
+            **caller,
+            agent_id=deployment.agent_id,
+            agent_version_id=revision.agent_version_id,
+            input=body.input,
+        )
+        return await submit_run(ctx.session, agent_run)
+    if isinstance(body.input, str):
+        raise Unprocessable(
+            "This deployment runs a workflow, so the input has to be a JSON object with its "
+            "fields.",
+            code="invalid_input",
+        )
+    workflow_run = WorkflowRun(
+        **caller,
+        workflow_id=deployment.workflow_id,
+        workflow_version_id=revision.workflow_version_id,
+        input=body.input,
+    )
+    try:
+        return await submit_workflow_run(ctx.session, workflow_run)
+    except InvalidWorkflow as error:
+        # What is missing is of no use to the caller, and it names parts of the workflow.
+        log.warning(
+            "deployment_cannot_run", deployment_id=str(deployment.id), problems=error.details
+        )
+        raise Conflict(
+            "This deployment cannot run, because something it uses is not available any more. "
+            "Contact its owner.",
+            code="deployment_unavailable",
+        ) from None
 
 
 @router.post("/invoke", response_model=DeploymentRunOut, responses=_RESPONSES)
@@ -240,31 +305,14 @@ async def invoke(
     limit = await _limit_calls(ctx, deployment)
     if deployment.status is DeploymentStatus.PAUSED:
         raise Conflict("This deployment is paused.", code="deployment_paused")
-    revision = await live_revision(ctx.session, deployment.id)
-    run_id = await submit_run(
-        ctx.session,
-        AgentRun(
-            id=uuid4(),
-            organization_id=ctx.org_id,
-            project_id=deployment.project_id,
-            agent_id=deployment.agent_id,
-            agent_version_id=revision.agent_version_id,
-            deployment_id=deployment.id,
-            deployment_revision_id=revision.id,
-            api_key_id=ctx.key.id,
-            trace_id=uuid4().hex,
-            status=RunStatus.QUEUED,
-            input=body.input,
-            idempotency_key=idempotency_key,
-        ),
-    )
+    run_id = await _submit(ctx, deployment, body, idempotency_key)
     run = await _run_out(ctx, deployment, run_id)
     if body.mode == "stream":
         return await _stream(ctx, deployment, run, limit, announce=True)
     if body.mode == "sync" and run.status not in TERMINAL_STATUSES:
         # Nobody holds a database connection while waiting for a model.
         await ctx.session.close()
-        await _wait(run_id, body.wait_seconds)
+        await _wait(ctx, deployment, run, body.wait_seconds)
         run = await _run_out(ctx, deployment, run_id)
     response.headers.update(limit.headers)
     if run.status not in TERMINAL_STATUSES:

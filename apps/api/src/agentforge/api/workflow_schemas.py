@@ -79,6 +79,8 @@ class WorkflowRunSummaryOut(BaseModel):
     trace_id: str
     project_id: UUID
     workflow_id: UUID
+    # Set when an API key called a deployment.
+    deployment_id: UUID | None
     workflow_name: str
     workflow_version_id: UUID
     version: int

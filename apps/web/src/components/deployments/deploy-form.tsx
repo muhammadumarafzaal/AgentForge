@@ -10,12 +10,12 @@ import { FormDialog } from "@/components/form-dialog";
 import { Picker } from "@/components/picker";
 import { TextField } from "@/components/text-field";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
-import { api, type Agent, type Page } from "@/lib/api";
+import { api, type Agent, type Page, type Workflow } from "@/lib/api";
 import {
   LIST_LIMIT,
   slugify,
-  useAgentVersions,
   useInvalidate,
+  useVersions,
   type Deployment,
 } from "@/lib/deployments";
 import { useProjects } from "@/lib/queries";
@@ -27,8 +27,9 @@ export const requestsPerMinute = z
   .max(6000, "Must be at most 6,000.");
 
 const schema = z.object({
-  agent_id: z.string().min(1, "Choose an agent."),
-  agent_version_id: z.string(),
+  kind: z.enum(["agent", "workflow"]),
+  target_id: z.string().min(1, "Choose what to deploy."),
+  version_id: z.string(),
   name: z.string().trim().min(1, "Enter a name.").max(120),
   slug: z
     .string()
@@ -40,26 +41,39 @@ const schema = z.object({
 });
 type Values = z.infer<typeof schema>;
 
+const KINDS = [
+  { value: "agent", label: "Agent" },
+  { value: "workflow", label: "Workflow" },
+];
+
 export function DeployForm({ onClose }: { onClose: () => void }) {
   const router = useRouter();
   const invalidate = useInvalidate("deployments");
-  const agents = useQuery({
-    queryKey: ["agents", "list", "deployable"],
-    queryFn: () => api.get<Page<Agent>>(`/agents?limit=${LIST_LIMIT}`),
-  });
   const projects = useProjects();
   const projectNames = new Map(projects.data?.items.map((p) => [p.id, p.name]));
   const form = useForm<Values>({
     resolver: zodResolver(schema),
-    defaultValues: { agent_id: "", agent_version_id: "", name: "", slug: "", note: "" },
+    defaultValues: {
+      kind: "agent",
+      target_id: "",
+      version_id: "",
+      name: "",
+      slug: "",
+      note: "",
+    },
   });
-  const agentId = useWatch({ control: form.control, name: "agent_id" });
-  const versions = useAgentVersions(agentId);
+  const [kind, targetId] = useWatch({ control: form.control, name: ["kind", "target_id"] });
+  const targets = useQuery({
+    queryKey: [`${kind}s`, "list", "deployable"],
+    queryFn: () => api.get<Page<Agent | Workflow>>(`/${kind}s?limit=${LIST_LIMIT}`),
+  });
+  const versions = useVersions(targetId ? { kind, id: targetId } : null);
   const deploy = useMutation({
-    mutationFn: ({ agent_version_id, ...values }: Values) =>
+    mutationFn: ({ kind, target_id, version_id, ...values }: Values) =>
       api.post<Deployment>("/deployments", {
         ...values,
-        agent_version_id: agent_version_id || null,
+        [`${kind}_id`]: target_id,
+        version_id: version_id || null,
       }),
     onSuccess: async (created) => {
       await invalidate();
@@ -75,36 +89,61 @@ export function DeployForm({ onClose }: { onClose: () => void }) {
     <FormDialog
       open
       onOpenChange={(open) => !open && onClose()}
-      title="Deploy an agent"
+      title="Create a deployment"
       description="Programs call the version you deploy. Versions saved later do not change it."
       submitLabel="Deploy"
       pending={deploy.isPending}
-      error={deploy.error ?? agents.error ?? versions.error}
+      error={deploy.error ?? targets.error ?? versions.error}
       onSubmit={form.handleSubmit((values) => deploy.mutate(values))}
     >
       <Controller
         control={form.control}
-        name="agent_id"
+        name="kind"
+        render={({ field }) => (
+          <Field>
+            <FieldLabel htmlFor="deploy-kind">Type</FieldLabel>
+            <Picker
+              id="deploy-kind"
+              value={field.value}
+              onChange={(value) => {
+                field.onChange(value);
+                form.resetField("target_id");
+                form.resetField("version_id");
+              }}
+              options={KINDS}
+            />
+          </Field>
+        )}
+      />
+      <Controller
+        control={form.control}
+        name="target_id"
         render={({ field, fieldState }) => (
           <Field data-invalid={fieldState.invalid}>
-            <FieldLabel htmlFor="deploy-agent">Agent</FieldLabel>
+            <FieldLabel htmlFor="deploy-target">
+              {kind === "agent" ? "Agent" : "Workflow"}
+            </FieldLabel>
             <Picker
-              id="deploy-agent"
+              id="deploy-target"
               value={field.value || null}
               aria-invalid={fieldState.invalid}
-              placeholder={agents.data?.items.length === 0 ? "No agents yet" : "Choose an agent"}
+              placeholder={
+                targets.data?.items.length === 0
+                  ? `No ${kind}s yet`
+                  : `Choose ${kind === "agent" ? "an agent" : "a workflow"}`
+              }
               onChange={(id) => {
                 field.onChange(id);
-                form.setValue("agent_version_id", "");
-                const agent = agents.data?.items.find((a) => a.id === id);
-                if (agent && !form.formState.dirtyFields.name) {
-                  form.setValue("name", agent.name);
-                  suggestSlug(agent.name);
+                form.setValue("version_id", "");
+                const target = targets.data?.items.find((t) => t.id === id);
+                if (target && !form.formState.dirtyFields.name) {
+                  form.setValue("name", target.name);
+                  suggestSlug(target.name);
                 }
               }}
-              options={(agents.data?.items ?? []).map((a) => ({
-                value: a.id,
-                label: `${a.name} · ${projectNames.get(a.project_id) ?? "Project"}`,
+              options={(targets.data?.items ?? []).map((t) => ({
+                value: t.id,
+                label: `${t.name} · ${projectNames.get(t.project_id) ?? "Project"}`,
               }))}
             />
             {fieldState.error && <FieldError>{fieldState.error.message}</FieldError>}
@@ -113,7 +152,7 @@ export function DeployForm({ onClose }: { onClose: () => void }) {
       />
       <Controller
         control={form.control}
-        name="agent_version_id"
+        name="version_id"
         render={({ field }) => (
           <Field>
             <FieldLabel htmlFor="deploy-version">Version</FieldLabel>
@@ -121,8 +160,8 @@ export function DeployForm({ onClose }: { onClose: () => void }) {
               id="deploy-version"
               value={field.value || versions.data?.items[0]?.id || null}
               onChange={field.onChange}
-              disabled={!agentId}
-              placeholder="Choose an agent first"
+              disabled={!targetId}
+              placeholder={`Choose ${kind === "agent" ? "an agent" : "a workflow"} first`}
               options={(versions.data?.items ?? []).map((v, index) => ({
                 value: v.id,
                 label: `Version ${v.number}${index === 0 ? " (latest)" : ""}`,

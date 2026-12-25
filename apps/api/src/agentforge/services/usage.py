@@ -5,6 +5,7 @@ from the plan, which only the operator changes, and from the organization itself
 applies.
 """
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -200,14 +201,32 @@ async def lock_usage(session: AsyncSession, org_id: UUID) -> None:
     )
 
 
+async def _check_limits(
+    session: AsyncSession, org_id: UUID, now: datetime, names: Collection[LimitName]
+) -> None:
+    plan = await current_plan(session, org_id)
+    for limit in await current_limits(session, org_id, plan, now):
+        if limit.reached and limit.name in names:
+            raise _exceeded(limit, now)
+
+
 async def admit_run(session: AsyncSession, org_id: UUID) -> None:
     """Count one more run, or raise QuotaExceeded. The caller must hold lock_usage()."""
     now = datetime.now(UTC)
-    plan = await current_plan(session, org_id)
-    for limit in await current_limits(session, org_id, plan, now):
-        if limit.reached:
-            raise _exceeded(limit, now)
+    await _check_limits(session, org_id, now, LimitName)
     await _add(session, org_id, now, runs=1)
+
+
+async def admit_continued_run(session: AsyncSession, org_id: UUID, *, in_progress: bool) -> None:
+    """Check the limits for a run that continues. It was counted when it started.
+
+    A run that is still in progress already has its place among the concurrent ones. The caller must
+    hold lock_usage().
+    """
+    names = {LimitName.MONTHLY_TOKENS, LimitName.MONTHLY_COST}
+    if not in_progress:
+        names.add(LimitName.CONCURRENT_RUNS)
+    await _check_limits(session, org_id, datetime.now(UTC), names)
 
 
 async def record_model_usage(

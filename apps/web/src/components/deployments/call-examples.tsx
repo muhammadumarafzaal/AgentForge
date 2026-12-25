@@ -4,7 +4,11 @@ import { useSyncExternalStore } from "react";
 
 import { CopyButton } from "@/components/copy-field";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { snippets } from "@/lib/snippets";
+import { ErrorState, ListSkeleton } from "@/components/states";
+import { targetOf, type Deployment } from "@/lib/deployments";
+import { AGENT_INPUT, exampleInput, snippets } from "@/lib/snippets";
+import { inputFields, type InputField } from "@/lib/workflow";
+import { useWorkflowVersion } from "@/lib/workflow-queries";
 
 const noChanges = () => () => undefined;
 
@@ -16,21 +20,66 @@ const useOrigin = () =>
     () => "",
   );
 
-const OPTIONS: [string, string][] = [
+const options = (kind: "agent" | "workflow"): [string, string][] => [
   [
     '"mode": "sync"',
-    "Waits up to 25 seconds for the result. This is the default. Status 202 means that the run continues, and its address is in the Location header.",
+    "Waits up to 25 seconds for the result. This is the default. Status 202 means that the run continues or waits for an approval, and its address is in the Location header.",
   ],
   ['"mode": "async"', "Returns the run id at once. Read the result from …/runs/{id}."],
   [
     '"mode": "stream"',
-    "Sends the text as Server-Sent Events while it is written. Reconnect at …/runs/{id}/events with the Last-Event-ID header.",
+    `Sends Server-Sent Events: ${
+      kind === "agent" ? "the text while it is written" : "when the run starts"
+    }, when it waits for an approval, and the result. Reconnect at …/runs/{id}/events with the Last-Event-ID header.`,
   ],
   ["Idempotency-Key", "Header. Repeating a request with the same value returns the first run."],
 ];
 
-export function CallExamples({ slug }: { slug: string }) {
-  const examples = snippets(useOrigin(), slug);
+const FIELD_TYPES = { text: "Text", number: "Number", boolean: "true or false" };
+
+function InputFields({ fields }: { fields: InputField[] }) {
+  return (
+    <section aria-labelledby="input">
+      <h2 id="input" className="font-medium">
+        Input
+      </h2>
+      <p className="mt-1 text-sm text-muted-foreground">
+        {fields.length === 0
+          ? "This workflow takes no input. Send an empty object."
+          : "A JSON object with these fields. Any other field is refused."}
+      </p>
+      {fields.length > 0 && (
+        <dl className="mt-3 divide-y rounded-lg border text-sm">
+          {fields.map(({ name, type, required }) => (
+            <div key={name} className="grid gap-1 px-4 py-3 sm:grid-cols-[12rem_1fr]">
+              <dt className="font-mono text-[13px] break-all">{name}</dt>
+              <dd className="text-muted-foreground">
+                {FIELD_TYPES[type]}
+                {!required && ", optional"}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </section>
+  );
+}
+
+export function CallExamples({ deployment }: { deployment: Deployment }) {
+  const { kind } = targetOf(deployment);
+  const origin = useOrigin();
+  const version = useWorkflowVersion(
+    kind === "workflow" ? deployment.live.version_id : undefined,
+  );
+  if (version.error)
+    return <ErrorState error={version.error} onRetry={() => void version.refetch()} />;
+  if (kind === "workflow" && !version.data) return <ListSkeleton />;
+  const fields = version.data && inputFields(version.data.definition);
+  const examples = snippets(
+    origin,
+    deployment.slug,
+    fields ? exampleInput(fields) : AGENT_INPUT,
+  );
   return (
     <div className="space-y-8">
       <section aria-labelledby="examples">
@@ -70,12 +119,13 @@ export function CallExamples({ slug }: { slug: string }) {
           ))}
         </Tabs>
       </section>
+      {fields && <InputFields fields={fields} />}
       <section aria-labelledby="options">
         <h2 id="options" className="mb-3 font-medium">
           Options
         </h2>
         <dl className="divide-y rounded-lg border text-sm">
-          {OPTIONS.map(([term, description]) => (
+          {options(kind).map(([term, description]) => (
             <div key={term} className="grid gap-1 px-4 py-3 sm:grid-cols-[12rem_1fr]">
               <dt className="font-mono text-[13px]">{term}</dt>
               <dd className="text-muted-foreground">{description}</dd>
