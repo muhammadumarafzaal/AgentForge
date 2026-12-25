@@ -37,6 +37,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { UsageNotice } from "@/components/usage/usage-notice";
 import { useSession } from "@/lib/session";
 import { cn } from "cn";
 
@@ -50,6 +51,7 @@ const NAV: NavItem[] = [
   { href: "/deployments", label: "Deployments", icon: Rocket },
   { href: "/mcp", label: "MCP Registry", icon: Server },
   { href: "/integrations", label: "Integrations", icon: Plug },
+  { href: "/usage", label: "Usage and Billing", icon: CreditCard },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
@@ -58,7 +60,6 @@ const PLANNED: Omit<NavItem, "href">[] = [
   { label: "Knowledge Hub", icon: BookOpen },
   { label: "Evaluation Lab", icon: FlaskConical },
   { label: "Approvals", icon: ShieldCheck },
-  { label: "Usage and Billing", icon: CreditCard },
 ];
 
 function Navigation({ onNavigate }: { onNavigate?: () => void }) {
@@ -225,6 +226,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </Button>
           <Logo />
         </div>
+        <UsageNotice />
         <main id="content" className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 md:px-8 md:py-8">
           {children}
         </main>
