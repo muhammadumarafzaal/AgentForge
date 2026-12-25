@@ -3,6 +3,7 @@
 import asyncio
 import json
 import smtplib
+from contextlib import suppress
 from typing import Any
 from uuid import UUID
 
@@ -16,12 +17,15 @@ from agentforge.core.db import get_engine, session_scope
 from agentforge.core.logging import configure_logging
 from agentforge.core.redis import get_redis
 from agentforge.core.security import create_reset_token, decrypt_secret
+from agentforge.execution import spans
 from agentforge.execution.mcp.jobs import check_mcp_server, try_mcp_tool
 from agentforge.execution.runner import RunExecutor
 from agentforge.knowledge.ingestion import ingest_document
 from agentforge.models import User
 from agentforge.services.approvals import expire, notify_workflow
 from agentforge.services.email import deliver, enqueue_email
+from agentforge.services.retention import purge_expired_runs
+from agentforge.services.trace_export import export_finished_traces
 from agentforge.services.webhooks import deliver as attempt_delivery
 from agentforge.services.webhooks import enqueue_due
 from agentforge.workflows.executor import WorkflowExecutor
@@ -101,11 +105,22 @@ async def purge_memories(_ctx: dict[str, Any]) -> None:
         log.info("memories_purged", count=purged)
 
 
+async def purge_runs(_ctx: dict[str, Any]) -> None:
+    await purge_expired_runs()
+
+
+async def export_traces(_ctx: dict[str, Any]) -> None:
+    await export_finished_traces()
+
+
 async def startup(_ctx: dict[str, Any]) -> None:
     configure_logging(json=get_settings().environment == "production")
 
 
 async def shutdown(_ctx: dict[str, Any]) -> None:
+    # Bounded, because the database may be what is failing.
+    with suppress(TimeoutError):
+        await asyncio.wait_for(spans.flush(), 5)
     await get_engine().dispose()
     await get_redis().aclose()
 
@@ -127,6 +142,8 @@ class WorkerSettings:
     cron_jobs = [
         cron(purge_memories, minute=17),  # type: ignore[arg-type]
         cron(send_due_webhooks, second={0, 30}),  # type: ignore[arg-type]
+        cron(purge_runs, minute=43),  # type: ignore[arg-type]
+        cron(export_traces, second={15, 45}),  # type: ignore[arg-type]
     ]
     on_startup = startup
     on_shutdown = shutdown

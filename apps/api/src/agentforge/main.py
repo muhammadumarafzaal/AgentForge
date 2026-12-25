@@ -15,6 +15,7 @@ from agentforge.api.routes import (
     knowledge,
     mcp,
     memories,
+    metrics,
     observability,
     organizations,
     overview,
@@ -84,6 +85,7 @@ def create_app() -> FastAPI:
     ):
         api.include_router(module.router)
     app.include_router(api)
+    app.include_router(metrics.router)
 
     @app.get("/healthz", tags=["health"])
     async def healthz() -> dict[str, str]:

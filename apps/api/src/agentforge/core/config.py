@@ -4,7 +4,7 @@ from typing import Literal
 from urllib.parse import quote
 
 from cryptography.fernet import Fernet
-from pydantic import BaseModel, SecretStr, field_validator, model_validator
+from pydantic import AnyHttpUrl, BaseModel, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[5]
@@ -51,6 +51,14 @@ class Settings(BaseSettings):
     # Comma-separated host:port values that webhooks may use over HTTP or a private network.
     webhook_allowed_hosts: str = ""
 
+    # Finished traces of all organizations are sent to this OTLP address, without input and output.
+    # Off when empty. Example: http://collector:4318/v1/traces
+    otlp_traces_endpoint: AnyHttpUrl | Literal[""] = ""
+    # Comma-separated name=value pairs that are sent along, such as an API key.
+    otlp_headers: SecretStr | None = None
+    # Turns on GET /metrics, which needs this token.
+    metrics_token: SecretStr | None = None
+
     web_origin: str = "http://localhost:3000"
 
     # Email is off, and features that need it are hidden, until smtp_host is set.
@@ -76,6 +84,16 @@ class Settings(BaseSettings):
     def _strong_secret(cls, value: SecretStr) -> SecretStr:
         if len(value.get_secret_value()) < 32:
             raise ValueError("JWT_SECRET must be at least 32 characters")
+        return value
+
+    @field_validator("metrics_token")
+    @classmethod
+    def _strong_token(cls, value: SecretStr | None) -> SecretStr | None:
+        # An empty variable means that it is not set.
+        if value is None or not value.get_secret_value():
+            return None
+        if len(value.get_secret_value()) < 24:
+            raise ValueError("METRICS_TOKEN must be at least 24 characters")
         return value
 
     @field_validator("credential_encryption_key")
