@@ -59,6 +59,7 @@ export function ChangesChart({ metrics }: { metrics: ComparedMetric[] }) {
           >
             <XAxis
               type="number"
+              domain={[0, "dataMax"]}
               allowDecimals={false}
               tickLine={false}
               axisLine={{ stroke: "var(--chart-grid)" }}

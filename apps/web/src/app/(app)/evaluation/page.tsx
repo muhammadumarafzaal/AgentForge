@@ -25,7 +25,7 @@ function EvaluationLab() {
         value={tab}
         onValueChange={(value) => router.replace(`/evaluation?tab=${value}`, { scroll: false })}
       >
-        <TabsList variant="line" className="mb-6 w-full justify-start border-b">
+        <TabsList variant="line" className="mb-6 w-full justify-start overflow-x-auto border-b">
           <TabsTrigger value="experiments">Experiments</TabsTrigger>
           <TabsTrigger value="datasets">Datasets</TabsTrigger>
           <TabsTrigger value="evaluators">Evaluators</TabsTrigger>

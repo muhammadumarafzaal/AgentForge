@@ -43,7 +43,7 @@ export function CompareForm({ experiment }: { experiment: Experiment }) {
     <div className="flex flex-wrap items-center gap-2">
       <Picker
         aria-label="Baseline"
-        className="w-64"
+        className="w-72"
         value={baseline || null}
         onChange={(value) => setChoice({ baseline: value, candidate })}
         options={options}
@@ -51,7 +51,7 @@ export function CompareForm({ experiment }: { experiment: Experiment }) {
       <ArrowRight className="size-4 text-muted-foreground" aria-hidden />
       <Picker
         aria-label="Candidate"
-        className="w-64"
+        className="w-72"
         value={candidate}
         onChange={(value) => setChoice({ baseline, candidate: value })}
         options={options}

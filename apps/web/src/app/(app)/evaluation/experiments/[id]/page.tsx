@@ -174,7 +174,7 @@ export default function ExperimentPage() {
       <Link
         key="dataset"
         href={`/evaluation/datasets/${experiment.dataset_id}`}
-        className="block truncate hover:underline"
+        className="wrap-anywhere hover:underline"
       >
         {experiment.dataset_name} v{experiment.dataset_version}
       </Link>,
