@@ -1,4 +1,25 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+
+/** Signs up and adds a project. The other spec covers the pages for this. */
+async function createProject(request: APIRequestContext, name: string) {
+  const send = async (path: string, data?: object, organization = "") => {
+    const response = await request.fetch(`/api/v1${path}`, {
+      method: data ? "POST" : "GET",
+      headers: { "X-AgentForge-Client": "web", ...(organization && { "X-Organization-Id": organization }) },
+      data,
+    });
+    expect(response.ok(), await response.text()).toBe(true);
+    return response.json();
+  };
+  const session = await send("/auth/register", {
+    name: "Ada Lovelace",
+    email: `e2e-workflow-${Date.now()}@example.com`,
+    password: "correct-horse-battery",
+  });
+  const organization = session.memberships[0].organization_id;
+  const [workspace] = await send("/workspaces", undefined, organization);
+  await send("/projects", { workspace_id: workspace.id, name }, organization);
+}
 
 async function field(page: Page, label: string, value: string) {
   await page.getByLabel(label, { exact: true }).fill(value);
@@ -13,21 +34,9 @@ test("build a workflow with an approval, run it, approve it and see it finish", 
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
 
-  await page.goto("/register");
-  await page.getByLabel("Name").fill("Ada Lovelace");
-  await page.getByLabel("Email").fill(`e2e-workflow-${Date.now()}@example.com`);
-  await page.getByLabel("Password").fill("correct-horse-battery");
-  await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page.getByRole("heading", { name: "Run your first agent" })).toBeVisible();
-
+  await createProject(page.request, "Support");
   const dialog = page.getByRole("dialog");
-  await page.getByRole("link", { name: "Projects", exact: true }).click();
-  await page.getByRole("button", { name: "Create project" }).first().click();
-  await dialog.getByLabel("Name").fill("Support");
-  await dialog.getByRole("button", { name: "Create project" }).click();
-  await expect(page.getByRole("link", { name: "Support" })).toBeVisible();
-
-  await page.getByRole("link", { name: "Workflow Studio" }).click();
+  await page.goto("/workflows");
   await page.getByRole("button", { name: "Create workflow" }).first().click();
   await dialog.getByLabel("Name").fill("Checked sum");
   await dialog.getByLabel("Project").click();
@@ -75,6 +84,14 @@ test("build a workflow with an approval, run it, approve it and see it finish", 
   await expect(page.getByLabel("Output", { exact: true })).toHaveValue(
     "Result: {{ nodes.tool.text }}",
   );
+
+  // Undo also works when the deleted step had the focus.
+  const tool = canvas.getByRole("group").filter({ hasText: "Tool" });
+  await tool.press("Enter");
+  await tool.press("Delete");
+  await expect(tool).toHaveCount(0);
+  await page.keyboard.press("Control+z");
+  await expect(page.getByText("No problems")).toBeVisible();
 
   await page.getByRole("button", { name: "Save version" }).click();
   await dialog.getByLabel(/What changed/).fill("Ask before calculating");
