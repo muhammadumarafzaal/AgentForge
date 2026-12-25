@@ -220,14 +220,14 @@ test("deploy a workflow, call it with JSON, and wait for an approval", async ({
   await page.getByRole("row", { name: /Waiting/ }).getByRole("link").click();
   await expect(page.getByRole("link", { name: "Called through a deployment" })).toBeVisible();
   await page.getByRole("button", { name: "Approve" }).click();
-  await expect(page.getByText("Good morning, Grace").first()).toBeVisible();
+  await expect(page.getByText("Good morning, Grace", { exact: true })).toBeVisible();
   const finished = await program.get(`/api/v1/deployments/${address}/runs/${run.id}`);
   expect(await finished.json()).toMatchObject({ output: "Good morning, Grace" });
   await program.dispose();
 
   await page.goto(`${deploymentUrl}?tab=webhooks`);
   await page.getByRole("button", { name: "Add webhook" }).click();
-  await expect(dialog.getByLabel("A run asks for an approval")).toBeVisible();
+  await expect(dialog.getByRole("checkbox", { name: "A run asks for an approval" })).toBeVisible();
   await page.keyboard.press("Escape");
   await page.getByRole("tab", { name: "Revisions" }).click();
   await page.getByRole("button", { name: "Roll back to revision 1" }).click();

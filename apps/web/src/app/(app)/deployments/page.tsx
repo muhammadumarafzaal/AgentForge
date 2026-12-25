@@ -26,7 +26,7 @@ function DeploymentRow({ deployment }: { deployment: Deployment }) {
         </Link>
         <span className="ml-2 font-mono text-xs text-muted-foreground">{deployment.slug}</span>
         <p className="text-sm text-muted-foreground">
-          {targetOf(deployment).kind === "agent" ? "Agent" : "Workflow"} {deployment.target_name}{" "}
+          {targetOf(deployment).kind === "agent" ? "Agent" : "Workflow"}: {deployment.target_name}{" "}
           <span className="font-mono text-xs">v{live.version}</span>
           {" · "}
           {live.rollback_of === null ? "Deployed" : "Rolled back"} {formatRelative(live.created_at)}

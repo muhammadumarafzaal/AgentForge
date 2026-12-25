@@ -141,6 +141,8 @@ async def _deployable(
         target = await workflows.get_workflow(ctx, workflow_id, lock=True)
     elif agent_id is not None:
         target = await get_agent(ctx, agent_id, lock=True)
+    else:
+        raise RuntimeError("A deployment has an agent or a workflow")
     if target.archived_at is not None:
         kind = "workflow" if workflow_id else "agent"
         raise Conflict(f"Restore this {kind} before deploying it.", code="archived")
