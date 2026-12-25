@@ -113,7 +113,14 @@ export default function WorkflowRunPage() {
             {run.is_mock && <MockBadge />}
           </span>
         }
-        description={<span className="font-mono text-xs break-all">Trace {run.trace_id}</span>}
+        description={
+          <Link
+            href={`/observability/traces/${run.trace_id}`}
+            className="font-mono text-xs break-all hover:underline"
+          >
+            Trace {run.trace_id}
+          </Link>
+        }
         actions={<RunActions run={run} />}
       />
       <div className="space-y-8">
