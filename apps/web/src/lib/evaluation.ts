@@ -192,6 +192,32 @@ export const toThresholdValue = (unit: Unit, entered: number) =>
 export const variantName = (variant: Pick<Variant, "agent_name" | "version">) =>
   `${variant.agent_name} v${variant.version}`;
 
+/** What changed for each example, the worst first. Examples without a value on one side are last. */
+export function exampleChanges(
+  examples: Comparison["examples"],
+  metric: Pick<Metric, "key" | "higher_is_better">,
+) {
+  return examples
+    .map((example) => {
+      const baseline = example.baseline[metric.key] ?? null;
+      const candidate = example.candidate[metric.key] ?? null;
+      const difference = baseline === null || candidate === null ? null : candidate - baseline;
+      return {
+        id: example.example_id,
+        position: example.position,
+        input: example.input_preview,
+        baseline,
+        candidate,
+        difference,
+        /** Positive when the candidate is better. */
+        gain: difference === null ? null : metric.higher_is_better ? difference : -difference,
+      };
+    })
+    .sort(
+      (a, b) => (a.gain ?? Infinity) - (b.gain ?? Infinity) || a.position - b.position,
+    );
+}
+
 export const countResults = (experiment: Pick<ExperimentSummary, "results">) => {
   const count = (status: ResultStatus) => experiment.results[status] ?? 0;
   return {

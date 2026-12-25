@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   countResults,
+  exampleChanges,
   exampleSchema,
   fileFormat,
   formatDifference,
@@ -56,6 +57,28 @@ it("enters shares in percent", () => {
 it("counts what is left after a cancelled experiment", () => {
   const found = countResults({ results: { succeeded: 3, failed: 1, needs_approval: 1, cancelled: 2 } });
   expect(found).toEqual({ finished: 5, failed: 1, needsApproval: 1, left: 2 });
+});
+
+it("lists the examples that got worse first, and those without a value last", () => {
+  const values = (value?: number): Record<string, number> =>
+    value === undefined ? {} : { "run:latency": value };
+  const example = (position: number, baseline?: number, candidate?: number) => ({
+    example_id: String(position),
+    position,
+    input_preview: "",
+    baseline: values(baseline),
+    candidate: values(candidate),
+  });
+  const rows = exampleChanges(
+    [example(1, 100, 50), example(2, 100), example(3, 100, 300), example(4, 9, 10)],
+    { key: "run:latency", higher_is_better: false },
+  );
+  expect(rows.map((row) => [row.position, row.gain])).toEqual([
+    [3, -200],
+    [4, -1],
+    [1, 50],
+    [2, null],
+  ]);
 });
 
 it("recognizes files by their name", () => {

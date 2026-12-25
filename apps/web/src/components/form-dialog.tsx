@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { FieldError, FieldGroup } from "@/components/ui/field";
 import { errorMessage } from "@/lib/api";
+import { cn } from "cn";
 
 export function FormDialog({
   open,
@@ -22,6 +23,8 @@ export function FormDialog({
   submitLabel,
   pending,
   error,
+  readOnly = false,
+  className,
   onSubmit,
   children,
 }: {
@@ -32,12 +35,15 @@ export function FormDialog({
   submitLabel: string;
   pending: boolean;
   error: unknown;
+  /** Only shows the values. There is nothing to submit. */
+  readOnly?: boolean;
+  className?: string;
   onSubmit: FormEventHandler<HTMLFormElement>;
   children: ReactNode;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
+      <DialogContent className={cn("max-h-[calc(100dvh-2rem)] overflow-y-auto", className)}>
         <form onSubmit={onSubmit} noValidate>
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>
@@ -49,11 +55,13 @@ export function FormDialog({
           </FieldGroup>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Cancel
+              {readOnly ? "Close" : "Cancel"}
             </Button>
-            <Button type="submit" disabled={pending}>
-              {submitLabel}
-            </Button>
+            {!readOnly && (
+              <Button type="submit" disabled={pending}>
+                {submitLabel}
+              </Button>
+            )}
           </DialogFooter>
         </form>
       </DialogContent>
