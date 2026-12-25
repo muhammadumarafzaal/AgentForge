@@ -12,6 +12,7 @@ from agentforge.gateway.types import Completed, Message, StopReason, ToolCall, T
 from agentforge.services import approvals
 from agentforge.services.approvals import expire
 from agentforge.worker import WorkerSettings
+from agentforge.workflows import runs
 from agentforge.workflows.nodes import tool as tool_node
 from tests.conftest import create_agent, owner_connection
 from tests.support import ScriptedProvider, calls, says
@@ -459,6 +460,20 @@ async def test_an_agent_inside_a_workflow_pauses_and_continues_both(owner, guard
     run = await advance(owner, run, provider)
     assert (run["status"], run["output"]) == ("succeeded", "All done")
     assert (run["input_tokens"], len(guarded.calls)) == (20, 1)
+
+
+async def test_renewing_the_lease_does_not_disturb_a_pause(owner, monkeypatch):
+    real_pause = runs.pause
+
+    async def slow_pause(*args):
+        await asyncio.sleep(0.2)
+        return await real_pause(*args)
+
+    monkeypatch.setattr(runs, "pause", slow_pause)
+    monkeypatch.setattr("agentforge.workflows.executor._RENEW_SECONDS", 0)
+    monkeypatch.setattr("agentforge.workflows.executor._POLL_SECONDS", 0.01)
+    run = await execute(owner, chain(start(), approval()))
+    assert run["status"] == "waiting_approval"
 
 
 async def test_an_agent_pause_continues_through_the_queue(owner, guarded, drain):

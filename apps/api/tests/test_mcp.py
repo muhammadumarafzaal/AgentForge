@@ -516,6 +516,8 @@ async def test_stdio_servers_come_only_from_the_operator(owner, monkeypatch):
         env={"DEMO_KEY": "operator-secret-value"},
     )
     monkeypatch.setattr(get_settings(), "mcp_stdio_servers", {"orders": entry})
+    # Starting an interpreter can take long on a busy machine, and is not what this is about.
+    monkeypatch.setattr(mcp_session, "CONNECT_SECONDS", 90)
     options = await owner.client.get("/mcp-servers/stdio-options")
     assert options.json() == [{"id": "orders", "description": "Demo orders"}]
     local = {"name": "Local", "transport": "stdio"}
