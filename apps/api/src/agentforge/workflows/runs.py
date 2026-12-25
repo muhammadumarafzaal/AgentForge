@@ -35,6 +35,7 @@ from agentforge.models import (
     WorkflowVersion,
 )
 from agentforge.services.approvals import cancel_idle_agent_run, cancel_pending
+from agentforge.services.webhooks import add_run_event, send_soon
 from agentforge.workflows.definition import BaseNode, WorkflowDefinition
 from agentforge.workflows.nodes import HANDLERS
 from agentforge.workflows.nodes.base import RunContext
@@ -328,7 +329,7 @@ async def finish(
 ) -> bool:
     """Record the outcome. Returns False when the worker no longer holds the run."""
     code, message = error or (None, None)
-    held = await session.scalar(
+    run = await session.scalar(
         update(WorkflowRun)
         .where(WorkflowRun.id == run_id, WorkflowRun.lease_expires_at == lease)
         .values(
@@ -341,15 +342,17 @@ async def finish(
             finished_at=func.now(),
             **await _totals(session, run_id),
         )
-        .returning(WorkflowRun.id)
+        .returning(WorkflowRun)
     )
-    if held is None:
+    if run is None:
         await session.rollback()
         return False
     busy = await _close(session, run_id)
     if status is not RunStatus.FAILED:
         await _forget(session, run_id)
+    deliveries = await add_run_event(session, run)
     await session.commit()
+    await send_soon(run.organization_id, deliveries)
     for agent_run_id in busy:
         await events.request_cancel(agent_run_id)
     return True

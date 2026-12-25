@@ -14,6 +14,7 @@ from agentforge.models.base import Base, IdMixin, TenantMixin, TimestampMixin, s
 class WebhookEvent(StrEnum):
     RUN_SUCCEEDED = "run.succeeded"
     RUN_FAILED = "run.failed"
+    APPROVAL_REQUESTED = "approval.requested"
 
 
 # Sent only when a person asks for it, so nobody subscribes to it.
