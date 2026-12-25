@@ -6,7 +6,7 @@ from uuid import UUID
 
 from pydantic import Field, JsonValue, StringConstraints
 
-from agentforge.execution.config import ModelSettings, RetryPolicy, Strict
+from agentforge.execution.config import ModelSettings, RetrievalSettings, RetryPolicy, Strict
 from agentforge.workflows.expressions import Operation, RuleSet, Template
 
 
@@ -75,7 +75,7 @@ class McpToolNodeConfig(Strict):
 class RetrieverNodeConfig(Strict):
     knowledge_base_id: UUID
     query: Annotated[Template, StringConstraints(min_length=1)]
-    top_k: int = Field(default=5, ge=1, le=50)
+    retrieval: RetrievalSettings = RetrievalSettings()
 
 
 class Route(Strict):

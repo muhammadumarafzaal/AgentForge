@@ -3,7 +3,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends
-from sqlalchemy import Row, Select, func, select
+from sqlalchemy import ColumnElement, Row, Select, func, select, true
 from sqlalchemy.orm import aliased
 
 from agentforge.api.deps import OrgContext, PageDep, require
@@ -19,9 +19,15 @@ from agentforge.models import (
     NodeExecution,
     Project,
     User,
+    WorkflowRun,
 )
 from agentforge.services.access import visible_projects
 from agentforge.services.approvals import decide
+from agentforge.services.run_privacy import (
+    APPROVAL_TITLE_HIDDEN,
+    output_hidden,
+    workflow_output_hidden,
+)
 
 router = APIRouter(prefix="/approvals", tags=["approvals"])
 
@@ -29,12 +35,13 @@ ReadCtx = Annotated[OrgContext, Depends(require(Permission.READ))]
 DecideCtx = Annotated[OrgContext, Depends(require(Permission.APPROVALS_DECIDE))]
 
 _Requester, _Decider = aliased(User), aliased(User)
+type _Row = Row[Approval, str | None, str | None, bool]
 
 
-def _visible(ctx: OrgContext) -> Select[Approval, str | None, str | None]:
+def _visible(ctx: OrgContext) -> Select[Approval, str | None, str | None, bool]:
     projects = visible_projects(ctx).with_only_columns(Project.id)
     return (
-        select(Approval, _Requester.name, _Decider.name)
+        select(Approval, _Requester.name, _Decider.name, _visible_action(ctx))
         .outerjoin(_Requester, _Requester.id == Approval.requested_by)
         .outerjoin(_Decider, _Decider.id == Approval.decided_by)
         .where(Approval.organization_id == ctx.org_id, Approval.project_id.in_(projects))
@@ -42,8 +49,21 @@ def _visible(ctx: OrgContext) -> Select[Approval, str | None, str | None]:
     )
 
 
-def _out(row: Row[Approval, str | None, str | None]) -> ApprovalOut:
-    approval, requester, decider = row
+def _visible_action(ctx: OrgContext) -> ColumnElement[bool]:
+    """An action can repeat what a private run read. Whoever decides has to see it in full."""
+    if ctx.can(Permission.APPROVALS_DECIDE):
+        return true()
+    agent_run = select(AgentRun.id).where(
+        AgentRun.id == Approval.agent_run_id, output_hidden(ctx.org_id, ctx.user.id)
+    )
+    workflow_run = select(WorkflowRun.id).where(
+        WorkflowRun.id == Approval.workflow_run_id, workflow_output_hidden(ctx.org_id, ctx.user.id)
+    )
+    return ~(agent_run.exists() | workflow_run.exists())
+
+
+def _out(row: _Row) -> ApprovalOut:
+    approval, requester, decider, visible = row
     status = approval.status
     if status is ApprovalStatus.PENDING and approval.expires_at <= datetime.now(UTC):
         status = ApprovalStatus.EXPIRED
@@ -52,8 +72,8 @@ def _out(row: Row[Approval, str | None, str | None]) -> ApprovalOut:
         project_id=approval.project_id,
         kind=approval.kind,
         status=status,
-        title=approval.title,
-        action=approval.action,
+        title=approval.title if visible else APPROVAL_TITLE_HIDDEN,
+        action=approval.action if visible else None,
         agent_run_id=approval.agent_run_id,
         workflow_run_id=approval.workflow_run_id,
         requested_by=requester,
@@ -65,7 +85,7 @@ def _out(row: Row[Approval, str | None, str | None]) -> ApprovalOut:
     )
 
 
-async def _find(ctx: OrgContext, approval_id: UUID) -> Row[Approval, str | None, str | None]:
+async def _find(ctx: OrgContext, approval_id: UUID) -> _Row:
     row = (await ctx.session.execute(_visible(ctx).where(Approval.id == approval_id))).one_or_none()
     if row is None:
         raise NotFound("Approval not found.")

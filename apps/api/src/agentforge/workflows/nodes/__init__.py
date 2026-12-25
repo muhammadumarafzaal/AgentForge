@@ -20,6 +20,7 @@ from agentforge.workflows.nodes.flow import (
     TransformHandler,
 )
 from agentforge.workflows.nodes.llm import LlmHandler
+from agentforge.workflows.nodes.retriever import RetrieverHandler
 from agentforge.workflows.nodes.tool import McpToolHandler, ToolHandler
 
 HANDLERS: dict[NodeType, NodeHandler[Any]] = {
@@ -31,6 +32,7 @@ HANDLERS: dict[NodeType, NodeHandler[Any]] = {
         LlmHandler(),
         ToolHandler(),
         McpToolHandler(),
+        RetrieverHandler(),
         ConditionHandler(),
         RouterHandler(),
         TransformHandler(),

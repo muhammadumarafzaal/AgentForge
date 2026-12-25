@@ -2,6 +2,7 @@ from uuid import uuid4
 
 import pytest
 
+from agentforge.workflows.definition import NodeType
 from agentforge.workflows.nodes import HANDLERS
 from agentforge.workflows.validation import validate
 from tests.workflow_support import (
@@ -254,12 +255,12 @@ def test_parallel_branches_cannot_read_each_other():
     assert problems(definition) == {("reference_too_early", "a")}
 
 
-def test_planned_node_types_are_reported_as_not_available():
+def test_node_types_without_a_handler_are_reported_as_not_available():
     definition = chain(
         start("q"),
         node("retriever", knowledge_base_id=str(uuid4()), query="{{ input.q }}"),
     )
-    _, found = validate(definition, HANDLERS.keys())
+    _, found = validate(definition, HANDLERS.keys() - {NodeType.RETRIEVER})
     assert {(p.code, p.node_id) for p in found} == {("not_available", "retriever")}
     assert "not available yet" in found[0].message
 

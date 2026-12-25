@@ -110,7 +110,13 @@ export function RunResult({ run }: { run: WorkflowRun }) {
         </div>
       )}
       {run.status === "waiting_approval" && <PendingApprovals run={{ workflow_run_id: run.id }} />}
-      {run.status === "succeeded" && (
+      {run.output_hidden && (
+        <p className="rounded-lg border p-4 text-sm text-muted-foreground">
+          The output and step data of this run are hidden. It used documents or personal memory that
+          you may not read.
+        </p>
+      )}
+      {run.status === "succeeded" && !run.output_hidden && (
         <section aria-label="Output">
           <h3 className="mb-2 text-sm font-medium">Output</h3>
           <pre className="max-h-96 overflow-auto rounded-lg border bg-card p-3 font-sans text-sm leading-relaxed break-words whitespace-pre-wrap">

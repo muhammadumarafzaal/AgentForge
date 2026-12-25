@@ -16,11 +16,10 @@ import { NODE_TYPES, type NodeType } from "@/lib/workflow";
 import { nodeStatuses } from "@/lib/workflow-queries";
 
 const PALETTE: { title: string; types: NodeType[] }[] = [
-  { title: "Actions", types: ["agent", "llm", "tool", "human_approval"] },
+  { title: "Actions", types: ["agent", "llm", "tool", "mcp_tool", "human_approval"] },
   { title: "Flow", types: ["condition", "router", "parallel", "join"] },
-  { title: "Data", types: ["transform", "start", "end"] },
+  { title: "Data", types: ["retriever", "transform", "start", "end"] },
 ];
-const PLANNED: NodeType[] = ["mcp_tool", "retriever"];
 const DRAG_TYPE = "application/x-agentforge-node";
 
 function Palette() {
@@ -53,19 +52,6 @@ function Palette() {
           </ul>
         </section>
       ))}
-      <section aria-label="Not available yet">
-        <h2 className="mb-1.5 text-xs font-medium text-muted-foreground">Not available yet</h2>
-        <ul className="space-y-1">
-          {PLANNED.map((type) => (
-            <li
-              key={type}
-              className="flex h-7 items-center gap-1.5 px-2.5 text-[0.8rem] text-muted-foreground/70"
-            >
-              <NodeIcon type={type} className="size-3.5" /> {NODE_TYPES[type].label}
-            </li>
-          ))}
-        </ul>
-      </section>
     </aside>
   );
 }

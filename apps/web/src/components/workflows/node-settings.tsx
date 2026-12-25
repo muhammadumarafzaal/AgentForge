@@ -19,6 +19,8 @@ import {
 import { useStudio } from "@/components/workflows/studio-context";
 import { modelOptions, parseRef, refKey } from "@/lib/agent-form";
 import { api, type Agent, type AgentVersion, type Page } from "@/lib/api";
+import { RETRIEVAL_MODES, useKnowledgeBases } from "@/lib/knowledge";
+import { mcpToolQuery, useProjectTools } from "@/lib/mcp";
 import { useModels, useProviders, useTools } from "@/lib/queries";
 import {
   emptyRoute,
@@ -285,18 +287,47 @@ function readArgument(text: string, { type }: Schema): unknown {
   }
 }
 
+function ArgumentSettings({
+  schema,
+  values,
+  onChange,
+}: {
+  schema: Record<string, unknown> | undefined;
+  values: Record<string, unknown>;
+  onChange: (values: Record<string, unknown>, step: string) => void;
+}) {
+  const properties = (schema?.properties ?? {}) as Record<string, Schema>;
+  const required = (schema?.required ?? []) as string[];
+  const setArgument = (name: string, value: unknown) => {
+    const next = { ...values, [name]: value };
+    if (value === "" && !required.includes(name)) delete next[name];
+    onChange(next, `argument-${name}`);
+  };
+  return Object.entries(properties).map(([name, property]) => {
+    const value = values[name] ?? "";
+    const text = typeof value === "string" ? value : JSON.stringify(value);
+    return (
+      <TextSetting
+        key={name}
+        label={required.includes(name) ? name : `${name} (optional)`}
+        field={`config.arguments.${name}`}
+        description={property.description}
+        template
+        value={text}
+        onChange={(next) => setArgument(name, next)}
+        onBlur={() => {
+          const parsed = readArgument(text, property);
+          if (text && parsed !== text && typeof value === "string") setArgument(name, parsed);
+        }}
+      />
+    );
+  });
+}
+
 function ToolSettings({ node }: Props<"tool">) {
   const save = useSave(node);
   const tools = useTools();
   const tool = tools.data?.find((item) => item.name === node.config.tool);
-  const properties = (tool?.parameters.properties ?? {}) as Record<string, Schema>;
-  const required = (tool?.parameters.required ?? []) as string[];
-  const values = node.config.arguments as Record<string, unknown>;
-  const setArgument = (name: string, value: unknown) => {
-    const next = { ...values, [name]: value };
-    if (value === "" && !required.includes(name)) delete next[name];
-    save({ arguments: next as typeof node.config.arguments }, `argument-${name}`);
-  };
   return (
     <>
       <ChoiceSetting
@@ -308,25 +339,105 @@ function ToolSettings({ node }: Props<"tool">) {
         placeholder="Choose a tool"
         description={tool?.description}
       />
-      {Object.entries(properties).map(([name, schema]) => {
-        const value = values[name] ?? "";
-        const text = typeof value === "string" ? value : JSON.stringify(value);
-        return (
-          <TextSetting
-            key={name}
-            label={required.includes(name) ? name : `${name} (optional)`}
-            field={`config.arguments.${name}`}
-            description={schema.description}
-            template
-            value={text}
-            onChange={(next) => setArgument(name, next)}
-            onBlur={() => {
-              const parsed = readArgument(text, schema);
-              if (text && parsed !== text && typeof value === "string") setArgument(name, parsed);
-            }}
-          />
-        );
-      })}
+      <ArgumentSettings
+        schema={tool?.parameters}
+        values={node.config.arguments}
+        onChange={(values, step) =>
+          save({ arguments: values as typeof node.config.arguments }, step)
+        }
+      />
+    </>
+  );
+}
+
+function McpToolSettings({ node, projectId }: Props<"mcp_tool"> & { projectId: string }) {
+  const save = useSave(node);
+  const toolId = node.config.tool_id;
+  const usable = useProjectTools(projectId);
+  const tools = usable.data?.items ?? [];
+  const tool = useQuery({ ...mcpToolQuery(toolId), enabled: Boolean(toolId), retry: false });
+  const options = tools.map((t) => ({ value: t.id, label: t.model_name }));
+  if (toolId && usable.isSuccess && !tools.some((t) => t.id === toolId))
+    options.push({ value: toolId, label: `${tool.data?.model_name ?? "Removed tool"} (unavailable)` });
+  return (
+    <>
+      <ChoiceSetting
+        label="MCP tool"
+        field="config.tool_id"
+        value={toolId || null}
+        onChange={(tool_id) => save({ tool_id, arguments: {} }, "tool")}
+        options={options}
+        placeholder="Choose a tool"
+        description={tool.data?.description}
+      />
+      {usable.isSuccess && options.length === 0 && (
+        <FieldDescription>
+          No MCP tools are enabled for this project. Review them in the{" "}
+          <Link href="/mcp">MCP Registry</Link>.
+        </FieldDescription>
+      )}
+      {tool.data?.policy === "require_approval" && (
+        <FieldDescription>
+          The run waits here until an owner or admin approves the exact call.
+        </FieldDescription>
+      )}
+      <ArgumentSettings
+        schema={tool.data?.input_schema}
+        values={node.config.arguments}
+        onChange={(values, step) =>
+          save({ arguments: values as typeof node.config.arguments }, step)
+        }
+      />
+    </>
+  );
+}
+
+function RetrieverSettings({ node, projectId }: Props<"retriever"> & { projectId: string }) {
+  const save = useSave(node);
+  const bases = useKnowledgeBases(projectId);
+  const { retrieval } = node.config;
+  const update = (change: Partial<typeof retrieval>, step: string) =>
+    save({ retrieval: { ...retrieval, ...change } }, step);
+  return (
+    <>
+      <ChoiceSetting
+        label="Knowledge base"
+        field="config.knowledge_base_id"
+        value={node.config.knowledge_base_id || null}
+        onChange={(knowledge_base_id) => save({ knowledge_base_id }, "knowledge-base")}
+        options={(bases.data?.items ?? []).map((base) => ({ value: base.id, label: base.name }))}
+        placeholder="Choose a knowledge base"
+        description="Finds only documents that the person running the workflow may read."
+      />
+      {bases.data?.items.length === 0 && (
+        <FieldDescription>
+          This project has no knowledge bases. Create one in the{" "}
+          <Link href="/knowledge">Knowledge Hub</Link>.
+        </FieldDescription>
+      )}
+      <TextSetting
+        label="Question"
+        field="config.query"
+        template
+        multiline
+        value={node.config.query}
+        onChange={(query) => save({ query }, "query")}
+      />
+      <ChoiceSetting
+        label="Search by"
+        field="config.retrieval.mode"
+        value={retrieval.mode}
+        onChange={(mode) => update({ mode: mode as typeof retrieval.mode }, "mode")}
+        options={RETRIEVAL_MODES}
+      />
+      <NumberSetting
+        label="Passages"
+        field="config.retrieval.top_k"
+        min={1}
+        max={20}
+        value={retrieval.top_k}
+        onChange={(top_k) => update({ top_k }, "top-k")}
+      />
     </>
   );
 }
@@ -620,7 +731,8 @@ export function NodeSettings({ node, projectId }: { node: WorkflowNode; projectI
     case "join":
       return <Note>The run continues here once every path of the parallel step has arrived.</Note>;
     case "mcp_tool":
+      return <McpToolSettings node={node} projectId={projectId} />;
     case "retriever":
-      return <Note>This step type is not available yet.</Note>;
+      return <RetrieverSettings node={node} projectId={projectId} />;
   }
 }

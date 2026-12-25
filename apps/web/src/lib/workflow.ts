@@ -17,8 +17,8 @@ export const NODE_TYPES: Record<NodeType, { label: string; description: string }
   parallel: { label: "Parallel", description: "Starts several paths at once" },
   join: { label: "Join", description: "Waits for all parallel paths" },
   transform: { label: "Transform", description: "Builds and converts values" },
-  mcp_tool: { label: "MCP tool", description: "Not available yet" },
-  retriever: { label: "Knowledge search", description: "Not available yet" },
+  mcp_tool: { label: "MCP tool", description: "Calls a tool of a connected server" },
+  retriever: { label: "Knowledge search", description: "Finds passages in documents" },
 };
 
 export type Outcome = { branch: string | null; label: string; optional?: boolean };
@@ -61,8 +61,9 @@ function outputFields(node: WorkflowNode): string[] {
     case "llm":
     case "tool":
     case "mcp_tool":
-    case "retriever":
       return ["text"];
+    case "retriever":
+      return ["text", "results"];
     case "condition":
     case "router":
       return ["branch", "loop_limit_reached"];
@@ -146,9 +147,17 @@ export function createNode(
     case "tool":
       return { ...base, type, config: { tool: "", arguments: {} } };
     case "mcp_tool":
-      return { ...base, type, config: { server_id: "", tool: "", arguments: {} } };
+      return { ...base, type, config: { tool_id: "", arguments: {} } };
     case "retriever":
-      return { ...base, type, config: { knowledge_base_id: "", query: "", top_k: 5 } };
+      return {
+        ...base,
+        type,
+        config: {
+          knowledge_base_id: "",
+          query: "",
+          retrieval: { mode: "hybrid", top_k: 5, attributes: {} },
+        },
+      };
     case "condition":
       return { ...base, type, config: { match: "all", rules: [emptyRule()] } };
     case "router":

@@ -23,7 +23,7 @@ import {
 } from "@/lib/workflow";
 import { toDefinition, type FlowEdge } from "@/lib/workflow-store";
 
-const RETRYABLE = ["agent", "llm", "tool"];
+const RETRYABLE = ["agent", "llm", "tool", "mcp_tool", "retriever"];
 
 /** Connects a node without the canvas, for the keyboard and for precise work. */
 function Connections({ node }: { node: WorkflowNode }) {

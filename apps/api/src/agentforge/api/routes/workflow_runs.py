@@ -40,6 +40,7 @@ from agentforge.models import (
     WorkflowVersion,
 )
 from agentforge.services.access import visible_projects
+from agentforge.services.run_privacy import workflow_output_hidden
 from agentforge.workflows import runs
 from agentforge.workflows.definition import WorkflowDefinition
 from agentforge.workflows.inputs import InvalidInput, read_input
@@ -52,18 +53,23 @@ ReadCtx = Annotated[OrgContext, Depends(require(Permission.READ))]
 RunCtx = Annotated[OrgContext, Depends(require(Permission.AGENTS_RUN))]
 
 
-def _visible_runs(ctx: OrgContext) -> Select[WorkflowRun, str, int]:
+def _visible_runs(ctx: OrgContext) -> Select[WorkflowRun, str, int, bool]:
     projects = visible_projects(ctx).with_only_columns(Project.id)
     return (
-        select(WorkflowRun, Workflow.name, WorkflowVersion.number)
+        select(
+            WorkflowRun,
+            Workflow.name,
+            WorkflowVersion.number,
+            workflow_output_hidden(ctx.org_id, ctx.user.id),
+        )
         .join(Workflow, Workflow.id == WorkflowRun.workflow_id)
         .join(WorkflowVersion, WorkflowVersion.id == WorkflowRun.workflow_version_id)
         .where(WorkflowRun.organization_id == ctx.org_id, WorkflowRun.project_id.in_(projects))
     )
 
 
-def _summary(row: Row[WorkflowRun, str, int]) -> WorkflowRunSummaryOut:
-    run, name, number = row
+def _summary(row: Row[WorkflowRun, str, int, bool]) -> WorkflowRunSummaryOut:
+    run, name, number, hidden = row
     return WorkflowRunSummaryOut(
         id=run.id,
         trace_id=run.trace_id,
@@ -76,7 +82,9 @@ def _summary(row: Row[WorkflowRun, str, int]) -> WorkflowRunSummaryOut:
         stalled=runs.stalled(run),
         is_mock=run.is_mock,
         error_code=run.error_code,
-        error_message=run.error_message,
+        # It can quote what a tool answered.
+        error_message=None if hidden else run.error_message,
+        output_hidden=hidden,
         input_tokens=run.input_tokens,
         output_tokens=run.output_tokens,
         cost_usd=run.cost_usd,
@@ -87,7 +95,7 @@ def _summary(row: Row[WorkflowRun, str, int]) -> WorkflowRunSummaryOut:
     )
 
 
-async def _find(ctx: OrgContext, run_id: UUID) -> Row[WorkflowRun, str, int]:
+async def _find(ctx: OrgContext, run_id: UUID) -> Row[WorkflowRun, str, int, bool]:
     row = (
         await ctx.session.execute(
             _visible_runs(ctx)
@@ -102,6 +110,8 @@ async def _find(ctx: OrgContext, run_id: UUID) -> Row[WorkflowRun, str, int]:
 
 async def _detail(ctx: OrgContext, run_id: UUID) -> WorkflowRunOut:
     row = await _find(ctx, run_id)
+    hidden = row[3]
+    private = {"input": None, "output": None, "error_message": None} if hidden else {}
     executions = list(
         await ctx.session.scalars(
             select(NodeExecution)
@@ -130,12 +140,13 @@ async def _detail(ctx: OrgContext, run_id: UUID) -> WorkflowRunOut:
     return WorkflowRunOut(
         **_summary(row).model_dump(),
         input=row[0].input,
-        output=row[0].output,
+        output=None if hidden else row[0].output,
         node_executions=[
             NodeExecutionOut.model_validate(execution).model_copy(
                 update={
                     "agent_run_id": agent_runs.get(execution.id),
                     "model_invocations": invocations.get(execution.id, []),
+                    **private,
                 }
             )
             for execution in executions

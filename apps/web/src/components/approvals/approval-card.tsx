@@ -37,6 +37,13 @@ const LABELS: Record<string, string> = {
 
 /** Everything the approval covers. Only secrets are redacted, and nothing is shortened. */
 function ActionDetails({ approval }: { approval: Approval }) {
+  if (!approval.action)
+    return (
+      <p className="text-sm text-muted-foreground">
+        The details are hidden, because this run used documents or personal memory that you may not
+        read.
+      </p>
+    );
   const { message, next, ...own } = approval.action;
   const action = approval.kind === "tool_call" ? own : (next as Record<string, unknown> | undefined);
   return (

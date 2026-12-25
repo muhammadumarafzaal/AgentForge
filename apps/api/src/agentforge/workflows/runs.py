@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from agentforge.execution import events
 from agentforge.gateway.types import ProviderKind
+from agentforge.knowledge.embedding import embedding_usage
 from agentforge.models import (
     TERMINAL_STATUSES,
     AgentRun,
@@ -25,6 +26,7 @@ from agentforge.models import (
     Checkpoint,
     CheckpointBlob,
     CheckpointWrite,
+    EmbeddingInvocation,
     ModelInvocation,
     NodeExecution,
     NodeStatus,
@@ -197,12 +199,13 @@ async def release(session: AsyncSession, run_id: UUID, lease: datetime, active_m
 
 
 async def _totals(session: AsyncSession, run_id: UUID) -> dict[str, Any]:
-    """Usage of all model calls the run caused, directly or through its agents."""
+    """Usage of all calls to models the run caused, directly or through its agents."""
     call = ModelInvocation
     unpriced = call.cost_usd.is_(None) & (
         (call.status == CallStatus.SUCCEEDED) | (call.input_tokens + call.output_tokens > 0)
     )
     nodes = select(NodeExecution.id).where(NodeExecution.run_id == run_id)
+    agent_runs = select(AgentRun.id).where(AgentRun.node_execution_id.in_(nodes))
     row = (
         await session.execute(
             select(
@@ -211,21 +214,21 @@ async def _totals(session: AsyncSession, run_id: UUID) -> dict[str, Any]:
                 func.coalesce(func.sum(call.cost_usd), 0),
                 func.coalesce(func.bool_or(unpriced), False),
                 func.coalesce(func.bool_or(call.provider_kind == ProviderKind.MOCK), False),
-            ).where(
-                or_(
-                    call.node_execution_id.in_(nodes),
-                    call.run_id.in_(
-                        select(AgentRun.id).where(AgentRun.node_execution_id.in_(nodes))
-                    ),
-                )
-            )
+            ).where(or_(call.node_execution_id.in_(nodes), call.run_id.in_(agent_runs)))
         )
     ).one()
+    search_cost, mock_search = await embedding_usage(
+        session,
+        or_(
+            EmbeddingInvocation.node_execution_id.in_(nodes),
+            EmbeddingInvocation.run_id.in_(agent_runs),
+        ),
+    )
     return {
         "input_tokens": row[0],
         "output_tokens": row[1],
-        "cost_usd": None if row[3] else row[2],
-        "is_mock": row[4],
+        "cost_usd": None if row[3] or search_cost is None else row[2] + search_cost,
+        "is_mock": row[4] or mock_search,
     }
 
 
@@ -368,7 +371,8 @@ async def cancel_idle(session: AsyncSession, run_id: UUID) -> bool:
         .returning(WorkflowRun.id)
     )
     if cancelled is None:
-        await session.rollback()
+        # Nothing changed. A rollback would expire the signed-in user, which the caller still needs.
+        await session.commit()
         return False
     busy = await _close(session, run_id)
     await _forget(session, run_id)

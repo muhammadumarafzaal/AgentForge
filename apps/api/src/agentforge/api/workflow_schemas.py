@@ -85,6 +85,8 @@ class WorkflowRunSummaryOut(BaseModel):
     status: RunStatus
     # The worker disappeared. The run can be resumed or cancelled.
     stalled: bool
+    # True when the run used documents or personal memory that the viewer may not read.
+    output_hidden: bool
     is_mock: bool
     error_code: str | None
     error_message: str | None
@@ -128,7 +130,8 @@ class ApprovalOut(BaseModel):
     kind: ApprovalKind
     status: ApprovalStatus
     title: str
-    action: dict[str, Any]
+    # Null when the run is private and the viewer may not decide about it.
+    action: dict[str, Any] | None
     agent_run_id: UUID | None
     workflow_run_id: UUID | None
     requested_by: str | None

@@ -25,10 +25,24 @@ from agentforge.core.permissions import Permission
 from agentforge.execution.config import AgentConfig
 from agentforge.execution.mcp.calls import usable_tools
 from agentforge.gateway.types import ToolSpec
-from agentforge.models import Agent, AgentVersion, McpTool, Project, Workflow, WorkflowVersion
+from agentforge.models import (
+    Agent,
+    AgentVersion,
+    KnowledgeBase,
+    McpTool,
+    Project,
+    Workflow,
+    WorkflowVersion,
+)
 from agentforge.services.access import get_project, visible_projects
 from agentforge.services.audit import record_audit
-from agentforge.workflows.definition import AgentNode, LlmNode, McpToolNode, WorkflowDefinition
+from agentforge.workflows.definition import (
+    AgentNode,
+    LlmNode,
+    McpToolNode,
+    RetrieverNode,
+    WorkflowDefinition,
+)
 from agentforge.workflows.nodes import HANDLERS
 from agentforge.workflows.validation import Problem, check_mcp_arguments, validate
 
@@ -126,6 +140,23 @@ async def check_resources(
             else:
                 spec = ToolSpec(tool.model_name, tool.description, tool.input_schema)
                 problems += check_mcp_arguments(node, spec)
+        elif isinstance(node, RetrieverNode):
+            found = await ctx.session.scalar(
+                select(KnowledgeBase.id).where(
+                    KnowledgeBase.id == node.config.knowledge_base_id,
+                    KnowledgeBase.organization_id == ctx.org_id,
+                    KnowledgeBase.project_id == project_id,
+                )
+            )
+            if found is None:
+                problems.append(
+                    Problem(
+                        code="unknown_knowledge_base",
+                        message="This knowledge base does not exist in the workflow's project.",
+                        node_id=node.id,
+                        field="config.knowledge_base_id",
+                    )
+                )
     return problems
 
 

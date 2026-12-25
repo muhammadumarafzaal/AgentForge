@@ -46,7 +46,9 @@ class AgentHandler(NodeHandler[AgentNode]):
     async def repeatable(self, run: RunContext, node: AgentNode) -> bool:
         async with session_scope(org_id=run.org_id) as session:
             version = await session.get_one(AgentVersion, node.config.agent_version_id)
-            context = ToolContext(run.org_id, run.project_id, run.run_id, run.user_id)
+            context = ToolContext(
+                run.org_id, run.project_id, run.run_id, run.user_id, version.agent_id
+            )
             config = AgentConfig.model_validate(version.config)
             tools = await load_tools(session, context, config)
         return all(tool.read_only for tool in tools.values())

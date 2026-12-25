@@ -140,7 +140,7 @@ function Controls({ tool }: { tool: McpTool }) {
     <div className="space-y-4">
       <div className="grid gap-5 sm:grid-cols-2">
         <Field>
-          <FieldLabel htmlFor={`policy-${tool.id}`}>When an agent calls it</FieldLabel>
+          <FieldLabel htmlFor={`policy-${tool.id}`}>When an agent or workflow calls it</FieldLabel>
           <Picker
             id={`policy-${tool.id}`}
             value={tool.policy}
@@ -153,7 +153,7 @@ function Controls({ tool }: { tool: McpTool }) {
           />
           {tool.policy === "require_approval" && (
             <FieldDescription>
-              Approvals are not available yet. Until then, calls by agents are refused.
+              The run waits until an owner or admin approves the exact call.
             </FieldDescription>
           )}
         </Field>

@@ -2,7 +2,8 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 
 /** Signs up and adds a project. The other spec covers the pages for this. */
 async function createProject(request: APIRequestContext, name: string) {
-  const send = async (path: string, data?: object, organization = "") => {
+  let organization = "";
+  const send = async (path: string, data?: object) => {
     const response = await request.fetch(`/api/v1${path}`, {
       method: data ? "POST" : "GET",
       headers: { "X-AgentForge-Client": "web", ...(organization && { "X-Organization-Id": organization }) },
@@ -16,9 +17,20 @@ async function createProject(request: APIRequestContext, name: string) {
     email: `e2e-workflow-${Date.now()}@example.com`,
     password: "correct-horse-battery",
   });
-  const organization = session.memberships[0].organization_id;
-  const [workspace] = await send("/workspaces", undefined, organization);
-  await send("/projects", { workspace_id: workspace.id, name }, organization);
+  organization = session.memberships[0].organization_id;
+  const [workspace] = await send("/workspaces");
+  const project = await send("/projects", { workspace_id: workspace.id, name });
+  return { project, send };
+}
+
+async function createWorkflow(page: Page, name: string, project: string) {
+  const dialog = page.getByRole("dialog");
+  await page.goto("/workflows");
+  await page.getByRole("button", { name: "Create workflow" }).first().click();
+  await dialog.getByLabel("Name").fill(name);
+  await dialog.getByLabel("Project").click();
+  await page.getByRole("option", { name: project }).click();
+  await dialog.getByRole("button", { name: "Create workflow" }).click();
 }
 
 async function field(page: Page, label: string, value: string) {
@@ -36,12 +48,7 @@ test("build a workflow with an approval, run it, approve it and see it finish", 
 
   await createProject(page.request, "Support");
   const dialog = page.getByRole("dialog");
-  await page.goto("/workflows");
-  await page.getByRole("button", { name: "Create workflow" }).first().click();
-  await dialog.getByLabel("Name").fill("Checked sum");
-  await dialog.getByLabel("Project").click();
-  await page.getByRole("option", { name: "Support" }).click();
-  await dialog.getByRole("button", { name: "Create workflow" }).click();
+  await createWorkflow(page, "Checked sum", "Support");
 
   // The steps are added and connected without the mouse canvas.
   const canvas = page.getByRole("region", { name: "Canvas" });
@@ -120,4 +127,38 @@ test("build a workflow with an approval, run it, approve it and see it finish", 
   await expect(page.getByRole("region", { name: "Output" })).toContainText("Result: 42");
   await expect(page.getByRole("listitem").filter({ hasText: "Succeeded" })).toHaveCount(4);
   expect(errors).toEqual([]);
+});
+
+test("search a knowledge base from a workflow", async ({ page }) => {
+  const { project, send } = await createProject(page.request, "Support");
+  const provider = await send("/providers", { name: "Mock", kind: "mock" });
+  await send("/knowledge-bases", {
+    project_id: project.id,
+    name: "Handbook",
+    embedding: { provider_id: provider.id, model: "mock-embedding-1", dimensions: 256 },
+  });
+  await createWorkflow(page, "Look it up", "Support");
+
+  const canvas = page.getByRole("region", { name: "Canvas" });
+  await canvas.getByText("Start").first().click();
+  await page.getByRole("button", { name: "Disconnect End" }).click();
+  await page.getByRole("button", { name: "Add Knowledge search" }).click();
+  await page.getByLabel("Knowledge base", { exact: true }).click();
+  await page.getByRole("option", { name: "Handbook" }).click();
+  await field(page, "Question", "How long do refunds take?");
+  await connect(page, "Next", "End");
+  await canvas.getByText("Start").first().click();
+  await connect(page, "Next", "Knowledge search");
+  await canvas.getByText("End").first().click();
+  await field(page, "Output", "{{ nodes.retriever.text }}");
+  await expect(page.getByText("No problems")).toBeVisible();
+
+  await page.getByRole("button", { name: "Save version" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Save version" }).click();
+  await expect(page.getByText("Saved version 2")).toBeVisible();
+  await page.getByRole("tab", { name: "Run", exact: true }).click();
+  await page.getByRole("button", { name: "Run v2" }).click();
+  await expect(page.getByRole("region", { name: "Latest run" })).toContainText(
+    "No matching passages were found.",
+  );
 });
