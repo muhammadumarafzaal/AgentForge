@@ -27,6 +27,8 @@ export function Configure({ agent, version }: { agent: Agent; version: AgentVers
     defaultValues: { ...toForm(version.config), note: "" },
     disabled: readOnly,
   });
+  // Read on every render: the form only tracks what was read, so an early edit would be missed.
+  const { isDirty } = form.formState;
   const supports = useModelSupport(useWatch({ control: form.control, name: "primary" }));
   const save = useMutation({
     mutationFn: ({ note, ...config }: Values) =>
@@ -50,7 +52,7 @@ export function Configure({ agent, version }: { agent: Agent; version: AgentVers
       </fieldset>
       {!readOnly && (
         <div className="sticky bottom-0 mt-8 flex flex-wrap items-center gap-3 border-t bg-background py-4">
-          <Button type="submit" disabled={save.isPending || !supports.ready || !form.formState.isDirty}>
+          <Button type="submit" disabled={save.isPending || !supports.ready || !isDirty}>
             Save version {agent.latest_version + 1}
           </Button>
           <Input

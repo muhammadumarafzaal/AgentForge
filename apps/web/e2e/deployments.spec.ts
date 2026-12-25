@@ -135,9 +135,18 @@ test("deploy an agent, call it with a key, see the call and roll back", async ({
   await expect(page.getByRole("row", { name: /A call over HTTP/ })).toContainText("Succeeded");
   await expect(page.getByRole("row", { name: /What can you do/ })).toContainText("Succeeded");
 
+  // An edit made while the page still loads its lists counts too.
+  let finishLoading = () => {};
+  const loaded = new Promise<void>((resolve) => (finishLoading = resolve));
+  await page.route("**/api/v1/providers/kinds", async (route) => {
+    await loaded;
+    await route.continue();
+  });
   await page.goto(agentUrl);
   await page.getByRole("tab", { name: "Configure" }).click();
   await page.getByLabel("System prompt").fill("Answer in full sentences.");
+  await expect(page.getByRole("button", { name: "Save version 2" })).toBeDisabled();
+  finishLoading();
   await page.getByRole("button", { name: "Save version 2" }).click();
   await expect(page.getByText("Saved version 2")).toBeVisible();
 
@@ -182,9 +191,11 @@ test("deploy a workflow, call it with JSON, and wait for an approval", async ({
   await page.getByRole("button", { name: "Create deployment" }).click();
   await dialog.getByLabel("Type").click();
   await page.getByRole("option", { name: "Workflow" }).click();
+  await dialog.getByLabel("Address").fill(address);
   await dialog.getByLabel("Workflow", { exact: true }).click();
   await page.getByRole("option", { name: /Greeter/ }).click();
-  await dialog.getByLabel("Address").fill(address);
+  await expect(dialog.getByLabel("Name")).toHaveValue("Greeter");
+  await expect(dialog.getByLabel("Address")).toHaveValue(address);
   await dialog.getByRole("button", { name: "Deploy" }).click();
   await expect(page.getByText("Version 1, revision 1")).toBeVisible();
   const deploymentUrl = page.url();
