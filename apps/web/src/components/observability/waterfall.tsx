@@ -68,7 +68,9 @@ export function Waterfall({
   };
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
-    const index = visible.findIndex(({ id }) => id === active);
+    // The selection follows a moment later, so of two quick presses the second would miss it.
+    const focused = visible.findIndex(({ id }) => items.current.get(id) === event.target);
+    const index = focused >= 0 ? focused : visible.findIndex(({ id }) => id === active);
     const span = visible[index];
     if (!span) return;
     const open = parents.has(span.id) && !closed.has(span.id);
