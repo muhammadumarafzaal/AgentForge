@@ -113,7 +113,19 @@ export default function WorkflowRunPage() {
             {run.is_mock && <MockBadge />}
           </span>
         }
-        description={<span className="font-mono text-xs break-all">Trace {run.trace_id}</span>}
+        description={
+          <>
+            <span className="font-mono text-xs break-all">Trace {run.trace_id}</span>
+            {run.deployment_id && (
+              <>
+                {" · "}
+                <Link href={`/deployments/${run.deployment_id}`} className="hover:underline">
+                  Called through a deployment
+                </Link>
+              </>
+            )}
+          </>
+        }
         actions={<RunActions run={run} />}
       />
       <div className="space-y-8">

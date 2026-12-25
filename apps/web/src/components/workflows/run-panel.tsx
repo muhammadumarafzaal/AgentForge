@@ -16,7 +16,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { RunActions, RunResult } from "@/components/workflows/run-result";
 import { api, errorMessage, type Workflow, type WorkflowRun } from "@/lib/api";
 import { useSession } from "@/lib/session";
-import { runInput, type InputField } from "@/lib/workflow";
+import { inputFields, runInput, type InputField } from "@/lib/workflow";
 import { useWorkflowVersion } from "@/lib/workflow-queries";
 
 export function RunPanel({
@@ -51,9 +51,7 @@ export function RunPanel({
   if (!can("agents:run"))
     return <p className="text-sm text-muted-foreground">Your role cannot run workflows.</p>;
   if (!version.data) return <ListSkeleton rows={2} />;
-  const fields = version.data.definition.nodes.flatMap((node) =>
-    node.type === "start" ? node.config.inputs : [],
-  );
+  const fields = inputFields(version.data.definition);
   const missing = fields.some(
     (field) => field.required && field.type !== "boolean" && !values[field.name],
   );

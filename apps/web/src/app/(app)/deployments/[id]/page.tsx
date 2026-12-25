@@ -18,8 +18,10 @@ import { RunTable } from "@/components/runs/run-table";
 import { EmptyState, ErrorState, ListSkeleton, PageHeader } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { WorkflowRuns } from "@/components/workflows/workflow-runs";
 import { api, errorMessage } from "@/lib/api";
 import {
+  targetOf,
   useDeployment,
   useDeploymentRuns,
   useInvalidate,
@@ -65,12 +67,13 @@ function Actions({ deployment }: { deployment: Deployment }) {
 
 function Facts({ deployment }: { deployment: Deployment }) {
   const { live } = deployment;
+  const { kind, id } = targetOf(deployment);
   const facts: [string, ReactNode][] = [
     ["Status", <DeploymentStatus key="status" status={deployment.status} />],
     [
-      "Agent",
-      <Link key="agent" href={`/agents/${deployment.agent_id}`} className="hover:underline">
-        {deployment.agent_name}
+      kind === "agent" ? "Agent" : "Workflow",
+      <Link key="target" href={`/${kind}s/${id}`} className="hover:underline">
+        {deployment.target_name}
       </Link>,
     ],
     ["Live version", `Version ${live.version}, revision ${live.number}`],
@@ -92,17 +95,18 @@ function Facts({ deployment }: { deployment: Deployment }) {
   );
 }
 
-function Calls({ deploymentId }: { deploymentId: string }) {
+const noCalls = (
+  <EmptyState icon={Activity} title="No calls yet">
+    Calls appear here as soon as a program makes one.
+  </EmptyState>
+);
+
+function AgentCalls({ deploymentId }: { deploymentId: string }) {
   const [offset, setOffset] = useState(0);
   const runs = useDeploymentRuns(deploymentId, offset, PAGE_SIZE);
   if (runs.error) return <ErrorState error={runs.error} onRetry={() => void runs.refetch()} />;
   if (!runs.data) return <ListSkeleton />;
-  if (runs.data.items.length === 0)
-    return (
-      <EmptyState icon={Activity} title="No calls yet">
-        Calls appear here as soon as a program makes one.
-      </EmptyState>
-    );
+  if (runs.data.items.length === 0) return noCalls;
   return (
     <>
       <RunTable runs={runs.data.items} />
@@ -122,7 +126,7 @@ function DeploymentDetail() {
   if (!deployment.data) return <ListSkeleton />;
 
   const tabs = [
-    { value: "call", label: "Call it", content: <CallExamples slug={deployment.data.slug} /> },
+    { value: "call", label: "Call it", content: <CallExamples deployment={deployment.data} /> },
     {
       value: "revisions",
       label: "Revisions",
@@ -138,7 +142,15 @@ function DeploymentDetail() {
           },
         ]
       : []),
-    { value: "logs", label: "Logs", content: <Calls deploymentId={id} /> },
+    {
+      value: "logs",
+      label: "Logs",
+      content: deployment.data.workflow_id ? (
+        <WorkflowRuns filter={`deployment_id=${id}`} empty={noCalls} />
+      ) : (
+        <AgentCalls deploymentId={id} />
+      ),
+    },
   ];
   const tab = tabs.find(({ value }) => value === requested)?.value ?? "call";
   return (

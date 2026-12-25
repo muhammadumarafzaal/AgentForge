@@ -1,8 +1,7 @@
 import { diffConfigs } from "@/lib/agent-form";
-import type { AgentConfig } from "@/lib/api";
 import { cn } from "cn";
 
-type Side = { label: string; config: AgentConfig };
+type Side = { label: string; config: object };
 
 /** The settings that differ between two versions, next to each other. */
 export function ConfigChanges({

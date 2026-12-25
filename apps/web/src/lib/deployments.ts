@@ -1,6 +1,12 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { api, type AgentVersion, type Page, type RunSummary } from "./api";
+import {
+  api,
+  type AgentVersion,
+  type Page,
+  type RunSummary,
+  type WorkflowVersion,
+} from "./api";
 import type { components } from "./api-types";
 
 type Schemas = components["schemas"];
@@ -13,6 +19,16 @@ export type Webhook = Schemas["WebhookOut"];
 export type WebhookWithSecret = Schemas["WebhookSecretOut"];
 export type WebhookEvent = Schemas["WebhookEvent"];
 export type Delivery = Schemas["DeliveryOut"];
+
+/** What a deployment runs. */
+export type Target = { kind: "agent" | "workflow"; id: string };
+
+export const targetOf = (
+  deployment: Pick<Deployment, "agent_id" | "workflow_id">,
+): Target =>
+  deployment.workflow_id
+    ? { kind: "workflow", id: deployment.workflow_id }
+    : { kind: "agent", id: deployment.agent_id ?? "" };
 
 export const LIST_LIMIT = 100;
 
@@ -46,17 +62,20 @@ export const useDeploymentRuns = (id: string, offset: number, limit: number) =>
     refetchInterval: 5000,
   });
 
-export const useAgentVersions = (agentId: string) =>
+/** The versions of an agent or workflow, the latest first. */
+export const useVersions = (target: Target | null) =>
   useQuery({
-    queryKey: ["agents", agentId, "versions"],
-    queryFn: () => api.get<Page<AgentVersion>>(`/agents/${agentId}/versions?limit=${LIST_LIMIT}`),
-    enabled: agentId !== "",
+    queryKey: [`${target?.kind}s`, target?.id, "versions"],
+    queryFn: () =>
+      api.get<Page<AgentVersion | WorkflowVersion>>(
+        `/${target?.kind}s/${target?.id}/versions?limit=${LIST_LIMIT}`,
+      ),
+    enabled: target !== null,
   });
 
-export const agentVersionQuery = (id: string | undefined) => ({
-  queryKey: ["agent-version", id],
-  queryFn: () => api.get<AgentVersion>(`/agent-versions/${id}`),
-  enabled: id !== undefined,
+export const versionQuery = (kind: Target["kind"], id: string) => ({
+  queryKey: [`${kind}-version`, id],
+  queryFn: () => api.get<AgentVersion | WorkflowVersion>(`/${kind}-versions/${id}`),
   staleTime: Infinity, // Versions never change.
 });
 

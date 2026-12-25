@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { keyState, slugify } from "@/lib/deployments";
-import { snippets } from "@/lib/snippets";
+import { AGENT_INPUT, exampleInput, snippets } from "@/lib/snippets";
 import { formatAmount, level } from "@/lib/usage";
 
 describe("slugify", () => {
@@ -50,12 +50,29 @@ describe("usage", () => {
 
 describe("snippets", () => {
   it("contain the address and read the key from the environment", () => {
-    const all = snippets("https://forge.example", "support");
+    const all = snippets("https://forge.example", "support", AGENT_INPUT);
     expect(all.map(({ value }) => value)).toEqual(["curl", "python", "typescript"]);
     for (const { code } of all) {
       expect(code).toContain("https://forge.example/api/v1/deployments/support");
       expect(code).toContain("AGENTFORGE_API_KEY");
       expect(code).not.toContain("af_live_");
+      expect(code).toContain(AGENT_INPUT);
     }
+  });
+
+  it("send every field of a workflow, written in the language of the example", () => {
+    const input = exampleInput([
+      { name: "topic", type: "text", required: true },
+      { name: "count", type: "number", required: true },
+      { name: "short", type: "boolean", required: false },
+    ]);
+    const [curl, python, typescript] = snippets("", "flow", input);
+    expect(curl.code).toContain(`'{"input": {"topic": "Hello", "count": 1, "short": true}}'`);
+    expect(python.code).toContain('json={"input": {"topic": "Hello", "count": 1, "short": True}}');
+    expect(typescript.code).toContain(
+      '{ input: {"topic": "Hello", "count": 1, "short": true} }',
+    );
+    expect(typescript.code).toContain("output: unknown;");
+    expect(snippets("", "flow", exampleInput([]))[0].code).toContain(`'{"input": {}}'`);
   });
 });
