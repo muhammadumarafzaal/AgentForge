@@ -71,6 +71,9 @@ jobs:
     env:
       MCP_ALLOWED_HOSTS: mcp-demo:8722
       E2E_MCP_URL: http://mcp-demo:8722/mcp
+      # A scripted model server that the browser tests start on the runner.
+      OLLAMA_ALLOWED_HOSTS: host.docker.internal:11434
+      E2E_OLLAMA_URL: http://host.docker.internal:11434
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
